@@ -243,6 +243,10 @@
     function setupTabs() {
         var items = document.querySelectorAll('.nav-item');
         var contents = document.querySelectorAll('.tab-content');
+        var searchPanel = document.getElementById('reportSearch');
+        function syncSearchVisibility(tabId) {
+            if (searchPanel) searchPanel.style.display = tabId === 'dashboardTab' ? 'none' : '';
+        }
         items.forEach(function (item) {
             item.addEventListener('click', function () {
                 var id = item.getAttribute('data-tab');
@@ -252,9 +256,12 @@
                     other.setAttribute('aria-selected', active ? 'true' : 'false');
                 });
                 contents.forEach(function (content) { content.classList.toggle('active', content.id === id); });
+                syncSearchVisibility(id);
                 if (id === 'dashboardTab') renderCharts();
             });
         });
+        var activeContent = document.querySelector('.tab-content.active');
+        syncSearchVisibility(activeContent ? activeContent.id : 'dashboardTab');
     }
 
     var FILE_DATA = DATA.files || [];
