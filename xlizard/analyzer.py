@@ -829,8 +829,9 @@ def _has_top_level_delimiter(tokens: list[Token], start: int, end: int,
     return False
 
 
-def _declarator_initializer_follows(tokens: list[Token], index: int) -> bool:
-    """After a declarator operator: is the name followed by an initializer '=' or range-for ':'?"""
+def _declarator_initializer_follows(tokens: list[Token], index: int,
+                                    allow_direct_init: bool = False) -> bool:
+    """After a declarator operator: is the name followed by a declaration initializer?"""
     j, n = index + 1, len(tokens)
     if j >= n:
         return False
@@ -863,14 +864,29 @@ def _declarator_initializer_follows(tokens: list[Token], index: int) -> bool:
                     j += 1
                     break
             j += 1
-    # Do not treat '(' or '{' as an initializer here: in ``Foo && bar(1)`` the
-    # parenthesis is a call in the right operand, not a direct-initialized declarator.
-    return j < n and tokens[j].value in ("=", ":")
+    if j >= n:
+        return False
+    if tokens[j].value in ("=", ":"):
+        return True
+    # ``int&& x(1)`` / ``int&& x{1}`` is a declaration only when the left token
+    # is definitely a type. ``Foo && bar(1)`` with a variable Foo is a call.
+    return allow_direct_init and tokens[j].value in ("(", "{")
+
+
+def _is_strong_type_token(tokens: list[Token], index: int, known: set[str]) -> bool:
+    if index <= 0:
+        return False
+    prev = tokens[index - 1]
+    if prev.kind != "ident":
+        return False
+    return (prev.value in known or (index >= 2 and tokens[index - 2].value == "::")
+            or (prev.value.endswith("_t") and len(prev.value) > 2))
 
 
 def _expression_before(tokens: list[Token], index: int, known: set[str],
                        decl_ranges: list[tuple[int, int]],
-                       body_ranges: list[tuple[int, int]]) -> bool:
+                       body_ranges: list[tuple[int, int]],
+                       backward: dict[int, int] | None = None) -> bool:
     """Heuristic: is the candidate operator in an expression rather than a declaration?"""
     for lo, hi in decl_ranges:
         if lo <= index <= hi:
@@ -881,6 +897,48 @@ def _expression_before(tokens: list[Token], index: int, known: set[str],
                 if tokens[k].value == "=":
                     return True
             return False
+    def owner_result(open_index: int) -> bool:
+        owner = tokens[open_index - 1] if open_index > 0 else None
+        if owner is not None and owner.kind == "ident" and owner.value in _CONTROL_PAREN_KEYWORDS:
+            if owner.value == "catch":
+                return False
+            if owner.value in ("switch", "while"):
+                return True
+            if owner.value == "for":
+                if _has_top_level_delimiter(tokens, open_index + 1, index, (";", ":")):
+                    return True
+                return not _declarator_initializer_follows(
+                    tokens, index, allow_direct_init=_is_strong_type_token(tokens, index, known))
+            if owner.value == "if":
+                if _has_top_level_delimiter(tokens, open_index + 1, index, (";",)):
+                    return True
+                return not _declarator_initializer_follows(
+                    tokens, index, allow_direct_init=_is_strong_type_token(tokens, index, known))
+            return True
+        if owner is not None and owner.kind == "op" and owner.value == "]":
+            return False  # lambda parameter list: [](T&& value)
+        if owner is not None and owner.kind == "ident" and owner.value not in ("operator",):
+            # Inside a function body a plain call/group is an expression; outside it,
+            # a parenthesised list is normally parameters.
+            return any(lo < index < hi for lo, hi in body_ranges)
+        return True
+
+    # An enclosing control header can contain semicolons before the candidate
+    # (``for (int i = 0; Foo && bar(i); ++i)``), so find the innermost unmatched
+    # '(' using the bracket map before falling back to statement scanning.
+    if backward is not None:
+        j = index - 1
+        while j >= 0:
+            value = tokens[j].value
+            if value in (")", "]") and j in backward:
+                j = backward[j] - 1
+                continue
+            if value == "(":
+                return owner_result(j)
+            if value in ("{", "}"):
+                break
+            j -= 1
+
     pair_depth = 0
     j = index - 1
     while j >= 0:
@@ -891,28 +949,7 @@ def _expression_before(tokens: list[Token], index: int, known: set[str],
             if pair_depth:
                 pair_depth -= 1
             else:
-                owner = tokens[j - 1] if j > 0 else None
-                if owner is not None and owner.kind == "ident" and owner.value in _CONTROL_PAREN_KEYWORDS:
-                    if owner.value == "catch":
-                        return False
-                    if owner.value == "for":
-                        if _has_top_level_delimiter(tokens, j + 1, index, (";", ":")):
-                            return True
-                        return not _declarator_initializer_follows(tokens, index)
-                    if owner.value == "if":
-                        if _has_top_level_delimiter(tokens, j + 1, index, (";",)):
-                            return True
-                        return not _declarator_initializer_follows(tokens, index)
-                    if owner.value in ("switch", "while"):
-                        return True
-                    return True
-                if owner is not None and owner.kind == "op" and owner.value == "]":
-                    return False  # lambda parameter list: [](T&& value)
-                if owner is not None and owner.kind == "ident" and owner.value not in ("operator",):
-                    # Inside a function body a plain call/group is an expression;
-                    # outside it, a parenthesised list is normally parameters.
-                    return any(lo < index < hi for lo, hi in body_ranges)
-                return True
+                return owner_result(j)
         elif pair_depth == 0 and value in (";", "{", "}", ":"):
             return False
         elif pair_depth == 0 and value in ("=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "==", "!=", "&&", "||", "?", "return", "throw", "case", "else", "do"):
@@ -981,10 +1018,10 @@ def _classify_star(tokens: list[Token], i: int, backward: dict[int, int],
             return True
         qualified = i >= 2 and tokens[i - 2].value == "::"
         if _type_like(value, known) or qualified:
-            return not _expression_before(tokens, i, known, decl_ranges, body_ranges)
+            return not _expression_before(tokens, i, known, decl_ranges, body_ranges, backward)
         return False
     if value in (">", ">>"):
-        return not _expression_before(tokens, i, known, decl_ranges, body_ranges)
+        return not _expression_before(tokens, i, known, decl_ranges, body_ranges, backward)
     # Operators and opening delimiters expect an operand: unary *.
     if value in (".", ".*", "->", "->*"):
         return False
@@ -994,7 +1031,7 @@ def _classify_star(tokens: list[Token], i: int, backward: dict[int, int],
 def _in_reference_declarator(tokens: list[Token], i: int, known: set[str],
                              decl_ranges: list[tuple[int, int]], backward: dict[int, int],
                              body_ranges: list[tuple[int, int]]) -> bool:
-    if _expression_before(tokens, i, known, decl_ranges, body_ranges):
+    if _expression_before(tokens, i, known, decl_ranges, body_ranges, backward):
         return False
     j = i - 1
     while j >= 0:
@@ -1066,7 +1103,7 @@ def _classify_amp(tokens: list[Token], i: int, backward: dict[int, int],
             return False
         # &*p in an expression is address-of, while int*& is a reference declarator.
         if value in ("*", "&", "&&"):
-            return _expression_before(tokens, i, known, decl_ranges, body_ranges)
+            return _expression_before(tokens, i, known, decl_ranges, body_ranges, backward)
         return False
     if value in (".", ".*", "->", "->*"):
         return False
@@ -1076,7 +1113,8 @@ def _classify_amp(tokens: list[Token], i: int, backward: dict[int, int],
 
 def _is_rvalue_ref(tokens: list[Token], i: int, known: set[str],
                    decl_ranges: list[tuple[int, int]],
-                   body_ranges: list[tuple[int, int]]) -> bool:
+                   body_ranges: list[tuple[int, int]],
+                   backward: dict[int, int] | None = None) -> bool:
     if i == 0 or i + 1 >= len(tokens):
         return False
     prev, nxt = tokens[i - 1], tokens[i + 1]
@@ -1093,7 +1131,7 @@ def _is_rvalue_ref(tokens: list[Token], i: int, known: set[str],
             return True
         if nxt.value != "&":
             return False
-    return not _expression_before(tokens, i, known, decl_ranges, body_ranges)
+    return not _expression_before(tokens, i, known, decl_ranges, body_ranges, backward)
 
 
 def _count_operator_usages(tokens: list[Token], backward: dict[int, int],
@@ -1121,7 +1159,7 @@ def _count_operator_usages(tokens: list[Token], backward: dict[int, int],
             elif value == "||":
                 logical += 1
             elif value == "&&":
-                if not _is_rvalue_ref(tokens, i, known, decl_ranges, body_ranges):
+                if not _is_rvalue_ref(tokens, i, known, decl_ranges, body_ranges, backward):
                     logical += 1
         elif token.kind == "ident":
             if value in _CONDITIONAL_KEYWORDS:
@@ -1244,7 +1282,7 @@ def analyze_source(source: str, filename: str = "<string>", language: str | None
                     ccn += 1
             elif t.kind == "op":
                 if t.value == "&&":
-                    if not _is_rvalue_ref(tokens, idx, known, span_ranges, body_ranges):
+                    if not _is_rvalue_ref(tokens, idx, known, span_ranges, body_ranges, backward):
                         ccn += 1
                 elif t.value in ("||", "?"):
                     ccn += 1

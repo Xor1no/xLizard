@@ -280,6 +280,30 @@ class QARegressionTests(unittest.TestCase):
         self.assertEqual([(f.name, f.ccn) for f in result.functions], [("f", 3)])
         self.assertEqual(result.logical_operators, 1)
 
+    def test_n1c_for_conditions_and_direct_initialized_rvalue_references(self):
+        for_conditions = (
+            "int Foo = 1;\n"
+            "int bar(int);\n"
+            "int f() { for (; Foo && bar(1); ) return 1; return 0; }\n"
+            "int g() { for (int i = 0; Foo && bar(i); ++i) { if (i) break; } return 0; }\n"
+        )
+        compile_ok(self, GPP, "c++", "c++20", for_conditions)
+        result = analyze_source(for_conditions, "for_conditions.cpp")
+        self.assertEqual({f.name: f.ccn for f in result.functions}, {"f": 3, "g": 4})
+        self.assertEqual(result.logical_operators, 2)
+        self.assertEqual(result.conditional_statements, 3)  # for + for + if
+
+        direct_init = (
+            "int direct_if() { if (int&& x(1); x) return 1; return 0; }\n"
+            "int direct_brace() { if (int&& x{1}; x) return 1; return 0; }\n"
+            "int direct_for() { for (int&& x(1); x; ) return 1; return 0; }\n"
+        )
+        compile_ok(self, GPP, "c++", "c++20", direct_init)
+        result = analyze_source(direct_init, "direct_init.cpp")
+        self.assertEqual({f.name: f.ccn for f in result.functions},
+                         {"direct_if": 2, "direct_brace": 2, "direct_for": 2})
+        self.assertEqual(result.logical_operators, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
