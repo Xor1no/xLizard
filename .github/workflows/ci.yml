@@ -26,3 +26,18 @@ jobs:
           python -m xlizard --html -o report.html .
       - name: Verify report has no external resources
         run: python -c "from pathlib import Path; s=Path('report.html').read_text(encoding='utf-8'); assert 'cdn.jsdelivr.net' not in s and '<script src' not in s"
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Headless browser end-to-end checks
+        env:
+          XLIZARD_BROWSER_TESTS: "1"
+        run: python -m unittest tests.test_browser_e2e -v
