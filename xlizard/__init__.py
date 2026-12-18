@@ -1,6 +1,6 @@
 """xLizard 2 — offline static analysis for C and C++ with zero runtime dependencies."""
 
-__version__ = "2.1.3"
+__version__ = "2.1.4"
 
 from .analyzer import analyze_file, analyze_source
 from .api import AnalysisRun, analyze_paths

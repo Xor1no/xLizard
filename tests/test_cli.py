@@ -199,14 +199,14 @@ class CliTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as caught:
             main(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "xlizard 2.1.3")
+        self.assertEqual(out.getvalue().strip(), "xlizard 2.1.4")
         result = subprocess.run(
             [sys.executable, "-m", "xlizard", "--version"],
             cwd=str(Path(__file__).resolve().parents[1]),
             capture_output=True, text=True, encoding="utf-8",
         )
         self.assertEqual(result.returncode, 0)
-        self.assertIn("xlizard 2.1.3", result.stdout)
+        self.assertIn("xlizard 2.1.4", result.stdout)
 
     def test_oversized_file_warning_and_no_crash(self):
         code, _, err = self.run_cli("--max-file-size", "5", self.root)
