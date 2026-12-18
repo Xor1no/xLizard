@@ -1,38 +1,45 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlizard"
-version = "1.1.7"
-description = "Extended Lizard with additional static code analysis features"
+version = "2.0.0"
+description = "Offline static analysis for C and C++: complexity, size and quality metrics"
 readme = "README.md"
-authors = [
-    {name = "Xor1no"}
-]
+requires-python = ">=3.10"
 license = "MIT"
-dependencies = [
-    "jinja2>=3.1.3",
-    "tqdm>=4.67.1",
-    "pathspec>=0.12.1",
-    "lxml>=5.1.0",
-    "pygments>=2.19.2",
-    "chardet>=5.2.0",
-    "psutil>=5.9.8",
-    "multiprocess>=0.70.16",
-    "colorama>=0.4.6",
+license-files = ["LICENSE"]
+authors = [{ name = "Xor1no" }]
+keywords = ["c", "cpp", "static-analysis", "complexity", "metrics", "lizard"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: C",
+    "Programming Language :: C++",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
 ]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Xor1no/xLizard"
+Source = "https://github.com/Xor1no/xLizard"
 
 [project.scripts]
-xlizard = "xlizard.xlizard:main"
+xlizard = "xlizard.cli:main"
 
 [tool.setuptools]
-packages = {find = {}}
 include-package-data = true
 
+[tool.setuptools.packages.find]
+include = ["xlizard", "xlizard.*"]
+
 [tool.setuptools.package-data]
-xlizard = [
-    "xlizard_ext/*",
-    "xlizard_languages/*",
-     "CHANGES.rst",
-]
+xlizard = ["assets/*"]
