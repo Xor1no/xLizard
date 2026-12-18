@@ -183,13 +183,15 @@ async function main() {
             scripts: document.querySelectorAll('script').length,
             dataTheme: document.body.getAttribute('data-theme')
         })`);
-        assert.equal(ready.files, 13);
-        assert.equal(ready.functions, 546);
+        assert.equal(ready.files, 14);
+        assert.equal(ready.functions, 547);
         assert.equal(ready.canvases.length, 5);
         assert.ok(ready.canvases.every(([w, h]) => w > 0 && h > 0), 'all charts must be drawn');
         assert.equal(ready.initialRows, 0, 'function rows must be rendered lazily');
         assert.equal(ready.duck, 0, 'duck game must be removed');
         assert.equal(ready.scripts, 2);
+        assert.equal(await client.evaluate(`document.querySelectorAll('svg,img').length`), 0,
+            'hostile function/filename text must not create DOM elements');
         assert.equal(await client.evaluate(`getComputedStyle(document.getElementById('reportSearch')).display`), 'none',
             'search must be hidden on the initial Dashboard tab');
 
@@ -236,6 +238,21 @@ async function main() {
             })()`);
             await sleep(320);
         }
+        await search('svg');
+        let hostile = await client.evaluate(`({
+            status: document.getElementById('searchStatus').textContent,
+            injected: document.querySelectorAll('svg,img').length,
+            hits: document.querySelectorAll('tr.search-hit').length,
+            marks: Array.prototype.map.call(document.querySelectorAll('tr.search-hit mark.search-mark'), function(m){return m.textContent;}),
+            xss: document.body.dataset.xss || null
+        })`);
+        assert.equal(hostile.status, '1 of 14 files, 1 of 547 functions');
+        assert.equal(hostile.injected, 0, 'search highlighting must not turn hostile text into elements');
+        assert.equal(hostile.hits, 1);
+        assert.deepEqual(hostile.marks, ['svg']);
+        assert.equal(hostile.xss, null);
+        await client.evaluate(`document.getElementById('clearSearch').click()`);
+
         await search('needle');
         await sleep(500);
         let state = await client.evaluate(`({
@@ -253,7 +270,7 @@ async function main() {
             hitRect: (function(){var r=document.querySelector('tr.search-hit').getBoundingClientRect();return {top:r.top,bottom:r.bottom};})(),
             clearVisible: document.getElementById('clearSearch').style.display
         })`);
-        assert.equal(state.status, '1 of 13 files, 1 of 546 functions');
+        assert.equal(state.status, '1 of 14 files, 1 of 547 functions');
         assert.equal(state.visibleCards, 1);
         assert.equal(state.visibleGroups, 1);
         assert.equal(state.expanded, 1);
@@ -276,7 +293,7 @@ async function main() {
             bigRows: document.querySelectorAll('.file-card[data-file-index="12"] tbody tr').length
         })`);
         assert.equal(state.status, '');
-        assert.equal(state.visibleCards, 13);
+        assert.equal(state.visibleCards, 14);
         assert.equal(state.expanded.filter(Boolean).length, 1, 'only the initially expanded file must remain expanded');
         assert.equal(state.expanded[0], true);
         assert.equal(state.marks, 0);
@@ -293,7 +310,7 @@ async function main() {
             marks: Array.prototype.map.call(document.querySelectorAll('mark.search-mark'), function(m){return m.textContent.toLowerCase();}),
             fileNameMark: document.querySelector('.file-card:not([style*="display: none"]) .file-name mark.search-mark') !== null
         })`);
-        assert.equal(state.status, '1 of 13 files, 8 of 546 functions');
+        assert.equal(state.status, '1 of 14 files, 8 of 547 functions');
         assert.equal(state.visibleCards, 1);
         assert.equal(state.hits, 8);
         assert.equal(state.dim, 0);
@@ -308,7 +325,7 @@ async function main() {
             visibleCards: Array.prototype.filter.call(document.querySelectorAll('.file-card'), function(c){return c.style.display!=='none';}).length,
             visibleGroups: Array.prototype.filter.call(document.querySelectorAll('.directory-group'), function(g){return g.style.display!=='none';}).length
         })`);
-        assert.equal(state.status, '0 of 13 files, 0 of 546 functions');
+        assert.equal(state.status, '0 of 14 files, 0 of 547 functions');
         assert.equal(state.visibleCards, 0);
         assert.equal(state.visibleGroups, 0);
         await client.evaluate(`document.getElementById('clearSearch').click()`);

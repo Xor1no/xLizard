@@ -85,9 +85,14 @@ def discover_files(paths, *, exclude_patterns=None, languages=None,
     Symlinked directories are never followed. Every physical file is analyzed
     at most once, even when several input paths overlap.
     """
-    if isinstance(paths, (str, os.PathLike)):
+    if paths is None:
+        paths = ["."]
+    elif isinstance(paths, (str, os.PathLike)):
         paths = [str(paths)]
-    paths = [str(p) for p in paths] or ["."]
+    else:
+        paths = [str(p) for p in paths]
+    if not paths:
+        return DiscoveryResult()
     patterns = [p for p in (exclude_patterns or []) if p]
     selected = _normalize_languages(languages)
     extra_excluded = set(excluded_dirs or ())

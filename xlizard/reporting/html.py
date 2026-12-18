@@ -317,12 +317,14 @@ def _advanced_html(files: list[FileInfo], thresholds: dict[str, int],
 
 
 def render_html(files: list[FileInfo], thresholds: dict[str, int] | None = None, *,
-                generated: str | None = None, title: str = "xLizard Code Quality Report") -> str:
+                generated: str | None = None, title: str = "xLizard Code Quality Report",
+                violations: list[Violation] | None = None) -> str:
     """Return a complete standalone HTML document. All dynamic text is escaped."""
     thresholds = dict(DEFAULT_THRESHOLDS if thresholds is None else thresholds)
     if generated is None:
         generated = datetime.now().strftime("%Y-%m-%d %H:%M")
-    violations = check_thresholds(files, thresholds)
+    if violations is None:
+        violations = check_thresholds(files, thresholds)
     dashboard = build_dashboard_data(files, thresholds, violations)
     nonce = secrets.token_urlsafe(18)
     csp = ("default-src 'none'; script-src 'nonce-" + nonce + "'; "

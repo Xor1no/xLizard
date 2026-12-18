@@ -118,7 +118,8 @@ class FileInfo:
             "preprocessor_directives": self.preprocessor_directives,
             "logical_operators": self.logical_operators,
             "conditional_statements": self.conditional_statements,
-            "function_count": self.function_count,
+            # Thresholds ignore functions disabled by XLIZARD_DISABLE.
+            "function_count": self.active_function_count,
         }
 
 
