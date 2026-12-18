@@ -749,7 +749,8 @@ def _classify_star(tokens: list[Token], i: int, backward: dict[int, int],
     if prev.kind == "ident":
         if value in _EXPRESSION_KEYWORDS:
             return True
-        if _type_like(value, known):
+        qualified = i >= 2 and tokens[i - 2].value == "::"
+        if _type_like(value, known) or qualified:
             return not _expression_before(tokens, i, known, decl_ranges, body_ranges)
         return False
     if value in (">", ">>"):
@@ -849,7 +850,9 @@ def _is_rvalue_ref(tokens: list[Token], i: int, known: set[str],
     if i == 0 or i + 1 >= len(tokens):
         return False
     prev, nxt = tokens[i - 1], tokens[i + 1]
-    if prev.kind == "ident" and _type_like(prev.value, known):
+    in_parameter_list = any(lo <= i <= hi for lo, hi in decl_ranges)
+    qualified = i >= 2 and tokens[i - 2].value == "::"
+    if prev.kind == "ident" and (_type_like(prev.value, known) or qualified or in_parameter_list):
         pass
     elif prev.value in (">", ">>") and prev.kind == "op":
         pass

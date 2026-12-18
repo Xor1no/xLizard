@@ -244,6 +244,23 @@ int forwarding(Item&& item, bool ready, bool running) {
         self.assertEqual(result.logical_operators, 3)
         self.assertEqual(result.conditional_statements, 1)
 
+    def test_qualified_types_in_rvalue_references_and_pointer_declarations(self):
+        src = """void sink(int&& x);
+int use_qualified() {
+    std::string&& text = std::string("x");
+    std::string *title = 0;
+    int count = 0;
+    if (text.size() && count == 0) { return 1; }
+    return 0;
+}
+"""
+        result = analyze_source(src, "qualified.cpp")
+        use = by_name(result)["use_qualified"]
+        self.assertEqual(use.ccn, 3)          # base + if + logical &&
+        self.assertEqual(result.logical_operators, 1)
+        self.assertEqual(result.pointer_operations, 1)
+        self.assertEqual([function.name for function in result.functions], ["use_qualified"])
+
     def test_template_parameters_with_commas(self):
         src = """template <typename K, typename V>
 int merge(const std::map<K, V>& left, int (&callback)(K, V), V right = V{}) {
