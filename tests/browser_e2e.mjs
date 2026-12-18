@@ -190,13 +190,20 @@ async function main() {
         assert.equal(ready.initialRows, 0, 'function rows must be rendered lazily');
         assert.equal(ready.duck, 0, 'duck game must be removed');
         assert.equal(ready.scripts, 2);
+        assert.equal(await client.evaluate(`getComputedStyle(document.getElementById('reportSearch')).display`), 'none',
+            'search must be hidden on the initial Dashboard tab');
 
         const clickTab = async (id) => {
             await client.evaluate(`document.querySelector('.nav-item[data-tab="${id}"]').click()`);
         };
+        await clickTab('advancedTab');
+        assert.notEqual(await client.evaluate(`getComputedStyle(document.getElementById('reportSearch')).display`), 'none',
+            'search must be visible on Advanced');
         await clickTab('filesTab');
         assert.equal(await client.evaluate(`document.getElementById('filesTab').classList.contains('active')`), true);
         assert.equal(await client.evaluate(`document.getElementById('dashboardTab').classList.contains('active')`), false);
+        assert.notEqual(await client.evaluate(`getComputedStyle(document.getElementById('reportSearch')).display`), 'none',
+            'search must be visible on Files');
 
         const firstExpand = await client.evaluate(`(function(){
             var h=document.querySelector('.file-card .file-header'); h.click(); return true;
@@ -316,6 +323,8 @@ async function main() {
         await sleep(100);
         assert.equal(await client.evaluate(`document.getElementById('dashboardTab').classList.contains('active')`), true);
         assert.ok(await client.evaluate(`Array.prototype.every.call(document.querySelectorAll('canvas'), function(c){return c.width>0 && c.height>0;})`));
+        assert.equal(await client.evaluate(`getComputedStyle(document.getElementById('reportSearch')).display`), 'none',
+            'search must be hidden again after returning to Dashboard');
 
         await sleep(100);
         assert.deepEqual(problems, [], 'browser reported JS errors: ' + problems.join('; '));

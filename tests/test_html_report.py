@@ -133,6 +133,7 @@ class HtmlContentTests(unittest.TestCase):
             'id="complexityChart"', 'id="metricsChart"', 'id="commentsChart"',
             'id="depthPointersChart"', 'id="compositionChart"', 'id="searchInput"',
             'id="themeToggle"', 'id="scrollToTop"',
+            'id="reportSearch"',
             "Top Complex Functions", "Directory Metrics", "Least Commented Files",
             "Most Commented Files", "src/demo.cpp", "lib/simple.c",
             "demo::f", "simple", "data-search=", "data-tooltip=",
@@ -149,6 +150,10 @@ class HtmlContentTests(unittest.TestCase):
         self.assertNotIn("DuckGame", self.html)
         self.assertNotIn("duckGame", self.html)
         self.assertNotIn("duckGameContainer", self.html)
+
+    def test_search_panel_is_hidden_on_dashboard_initially(self):
+        self.assertIn('id="reportSearch" style="display:none"', self.html)
+        self.assertIn("syncSearchVisibility", self.html)
 
     def test_dashboard_data_uses_given_thresholds_and_accurate_counts(self):
         data = build_dashboard_data(self.files, self.thresholds,
