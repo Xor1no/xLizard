@@ -42,4 +42,4 @@ include-package-data = true
 include = ["xlizard", "xlizard.*"]
 
 [tool.setuptools.package-data]
-xlizard = ["assets/*"]
+xlizard = ["assets/*", "py.typed"]
