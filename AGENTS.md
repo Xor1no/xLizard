@@ -150,5 +150,5 @@ py -3 -m xlizard --version
   `Requires-Dist` пуст; установка wheel в чистый каталог; запуск `xlizard --version`,
   HTML, XML, CSV, Checkstyle на тестовом C и C++ проекте; проверка отсутствия
   внешних URL в HTML; обновить `CHANGELOG.md`.
-* `main` синхронизирован с релизом 2.1.3 (merge ветки `v2`, тег `v2.1.3`).
+* `main` синхронизирован с релизом 2.1.4 (merge ветки `v2`, тег `v2.1.4`).
   Не переписывать историю force-push без явной просьбы.
