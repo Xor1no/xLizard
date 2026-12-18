@@ -24,9 +24,7 @@ _PLACEHOLDER = re.compile(r"@@([A-Z_]+)@@")
 def _assets() -> dict[str, str]:
     names = {
         "REPORT_CSS": "report.css",
-        "DUCK_CSS": "duck.css",
         "REPORT_JS": "report.js",
-        "DUCK_JS": "duck.js",
         "SHELL": "report-shell.html",
     }
     return {key: (_ASSET_DIR / filename).read_text(encoding="utf-8") for key, filename in names.items()}
@@ -73,35 +71,10 @@ def _table(headers: list[str], rows: list[str], empty: str = "No data") -> str:
             f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
-def _function_rows(info: FileInfo, thresholds: dict[str, int]) -> list[str]:
-    rows = []
-    for fn in info.functions:
-        row_class = ' class="function-disabled"' if fn.disabled else ""
-        ccn_cls = _metric_class(fn.ccn, thresholds["cyclomatic_complexity"], fn.disabled)
-        nloc_cls = _metric_class(fn.nloc, thresholds["nloc"], fn.disabled)
-        token_cls = _metric_class(fn.token_count, thresholds["token_count"], fn.disabled)
-        param_cls = _metric_class(fn.parameter_count, thresholds["parameter_count"], fn.disabled)
-        depth_cls = _metric_class(fn.max_block_depth, thresholds["max_block_depth"], fn.disabled)
-        status = "Disabled" if fn.disabled else "Analyzed"
-        status_cls = "metric-value-warning" if fn.disabled else "metric-value-low"
-        rows.append(
-            f'<tr{row_class}>'
-            f'<td class="function-name" title="{_esc(fn.long_name)}">{_esc(fn.name)}</td>'
-            f'<td class="{ccn_cls}">{fn.ccn}</td>'
-            f'<td class="{nloc_cls}">{fn.nloc}</td>'
-            f'<td class="{token_cls}">{fn.token_count}</td>'
-            f'<td class="{param_cls}">{fn.parameter_count}</td>'
-            f'<td class="{depth_cls}">{fn.max_block_depth}</td>'
-            f'<td class="{status_cls}">{status}</td>'
-            f'</tr>'
-        )
-    return rows
-
-
-def _file_card(info: FileInfo, thresholds: dict[str, int]) -> str:
+def _file_card(info: FileInfo, thresholds: dict[str, int], file_index: int) -> str:
     display = normalize_slashes(info.filename)
     name = basename(display)
-    search_tokens = " ".join([display] + [f.name for f in info.functions])
+    search_tokens = display
     badges = [
         _badge(info.max_cyclomatic_complexity, "Max CC", thresholds["cyclomatic_complexity"]),
         _badge(info.active_function_count, "Active Funcs", thresholds["function_count"]),
@@ -117,29 +90,27 @@ def _file_card(info: FileInfo, thresholds: dict[str, int]) -> str:
     if info.diagnostics:
         items = "".join(f"<li>{_esc(message)}</li>" for message in info.diagnostics)
         diagnostics = f'<div class="file-diagnostics"><strong>Parser diagnostics</strong><ul>{items}</ul></div>'
-    rows = _function_rows(info, thresholds)
-    table_headers = ["Function", "CCN", "LOC", "Tokens", "Params", "Depth", "Status"]
-    functions_html = _table(table_headers, rows, "No functions found")
     return (
-        f'<article class="file-card" data-search="{_esc(search_tokens)}">'
+        f'<article class="file-card" data-file-index="{file_index}" data-search="{_esc(search_tokens)}">'
         f'<button class="file-header" type="button" aria-expanded="false">'
         f'<div class="file-title"><span class="file-icon" aria-hidden="true">▰</span>'
         f'<h4 class="file-name">{_esc(name)}</h4></div>'
         f'<div class="file-metrics">{"".join(badges)}</div>'
         f'</button>'
-        f'<div class="file-content">{diagnostics}{functions_html}</div>'
+        f'<div class="file-content">{diagnostics}<div class="file-table-host" data-table-host></div>'
+        f'<noscript>Enable JavaScript to expand function tables.</noscript></div>'
         f'</article>'
     )
 
 
 def _files_html(files: list[FileInfo], thresholds: dict[str, int]) -> str:
-    groups: dict[str, list[FileInfo]] = {}
-    for info in files:
-        groups.setdefault(dirname(info.filename), []).append(info)
+    groups: dict[str, list[tuple[int, FileInfo]]] = {}
+    for index, info in enumerate(files):
+        groups.setdefault(dirname(info.filename), []).append((index, info))
     parts: list[str] = []
     for directory in sorted(groups, key=str.casefold):
         items = groups[directory]
-        cards = "".join(_file_card(info, thresholds) for info in items)
+        cards = "".join(_file_card(info, thresholds, index) for index, info in items)
         parts.append(
             f'<div class="directory-group">'
             f'<div class="directory-header"><h3 class="directory-name">{_esc(directory)}</h3>'
@@ -189,6 +160,27 @@ def build_dashboard_data(files: list[FileInfo], thresholds: dict[str, int],
         "empty": sum(info.blank_lines for info in files),
     }
     problem_files = len({v.filename for v in violations})
+    files_index = [
+        {
+            "index": index,
+            "path": normalize_slashes(info.filename),
+            "name": basename(info.filename),
+            "functions": [
+                {
+                    "name": fn.name,
+                    "long_name": fn.long_name,
+                    "ccn": fn.ccn,
+                    "nloc": fn.nloc,
+                    "tokens": fn.token_count,
+                    "params": fn.parameter_count,
+                    "depth": fn.max_block_depth,
+                    "disabled": fn.disabled,
+                }
+                for fn in info.functions
+            ],
+        }
+        for index, info in enumerate(files)
+    ]
     return {
         "total_files": len(files),
         "total_functions": total,
@@ -197,6 +189,7 @@ def build_dashboard_data(files: list[FileInfo], thresholds: dict[str, int],
         "avg_complexity": round(avg_complexity, 2),
         "avg_comments": round(avg_comments, 2),
         "avg_depth": round(avg_depth, 2),
+        "files": files_index,
         "dashboard": {
             "complexity_distribution": distribution,
             "avg_metrics": {
@@ -318,7 +311,6 @@ def render_html(files: list[FileInfo], thresholds: dict[str, int] | None = None,
         "CSP": csp,
         "TITLE": _esc(title),
         "REPORT_CSS": assets["REPORT_CSS"],
-        "DUCK_CSS": assets["DUCK_CSS"],
         "TOTAL_FILES": str(dashboard["total_files"]),
         "TOTAL_LOC": str(sum(info.lines_of_code for info in files)),
         "GENERATED": _esc(generated),
@@ -334,6 +326,5 @@ def render_html(files: list[FileInfo], thresholds: dict[str, int] | None = None,
         "NONCE": nonce,
         "DATA_JS": data_js,
         "REPORT_JS": assets["REPORT_JS"],
-        "DUCK_JS": assets["DUCK_JS"],
     }
     return _PLACEHOLDER.sub(lambda match: replacements.get(match.group(1), match.group(0)), assets["SHELL"])
