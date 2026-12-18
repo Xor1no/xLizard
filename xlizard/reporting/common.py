@@ -44,7 +44,14 @@ def terminal_safe(value: object) -> str:
 
 
 def html_escape(value: object) -> str:
-    return html.escape(str(value), quote=True)
+    cleaned: list[str] = []
+    for char in str(value):
+        code = ord(char)
+        if code < 32 or code == 127 or 128 <= code < 160:
+            cleaned.append(f"\\x{code:02x}")
+        else:
+            cleaned.append(char)
+    return html.escape("".join(cleaned), quote=True)
 
 
 def json_for_script(data: Any) -> str:
