@@ -71,6 +71,30 @@ _DIGRAPHS = {"<:": "[", ":>": "]", "<%": "{", "%>": "}", "%:": "#"}
 _STRING_PREFIXES = ("u8", "u", "U", "L")
 
 
+def _directive_name(raw: str, prefix_length: int) -> str:
+    i, n = prefix_length, len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch in " \t\v\f\r":
+            i += 1
+            continue
+        if raw.startswith("/*", i):
+            end = raw.find("*/", i + 2)
+            if end == -1:
+                return ""
+            i = end + 2
+            continue
+        if raw.startswith("//", i):
+            return ""
+        if ch.isalpha() or ch == "_":
+            j = i + 1
+            while j < n and (raw[j].isalnum() or raw[j] == "_"):
+                j += 1
+            return raw[i:j]
+        return ""
+    return ""
+
+
 def _total_lines(source: str) -> int:
     if not source:
         return 0
@@ -230,7 +254,8 @@ class _Scanner:
     def _scan_directive(self) -> None:
         s, n = self.source, self.length
         start_index, start_line = self.index, self.line
-        j = self.index + 1
+        prefix_length = 2 if s.startswith("%:", start_index) else 1
+        j = start_index + prefix_length
         while j < n:
             ch = s[j]
             if ch == "\\" and j + 1 < n and s[j + 1] == "\n":
@@ -244,12 +269,18 @@ class _Scanner:
             if ch == "\n":
                 break
             if ch == "/" and j + 1 < n and s[j + 1] == "*":
+                comment_start, comment_line = j, self.line
                 end = s.find("*/", j + 2)
                 segment_end = n if end == -1 else end + 2
+                if end == -1:
+                    self.diagnostics.append(f"unterminated block comment at line {comment_line}")
                 self.line += s.count("\n", j, segment_end)
+                self._mark(self.comment_lines, comment_line)
+                self.comments.append(Comment(s[comment_start:segment_end], comment_line, self.line))
                 j = segment_end
                 continue
             if ch == "/" and j + 1 < n and s[j + 1] == "/":
+                comment_start, comment_line = j, self.line
                 j += 2
                 while j < n and s[j] != "\n":
                     if s[j] == "\\" and j + 1 < n and s[j + 1] == "\n":
@@ -257,6 +288,8 @@ class _Scanner:
                         self.line += 1
                         continue
                     j += 1
+                self._mark(self.comment_lines, comment_line)
+                self.comments.append(Comment(s[comment_start:j], comment_line, self.line))
                 break
             if ch in "\"'":
                 quote = ch
@@ -274,14 +307,7 @@ class _Scanner:
                 continue
             j += 1
         raw = s[start_index:j]
-        after_hash = raw[1:].lstrip(" \t\v\f\r")
-        name_chars: list[str] = []
-        for c in after_hash:
-            if c.isalpha() or c == "_" or (name_chars and (c.isdigit() or c == "_")):
-                name_chars.append(c)
-            else:
-                break
-        name = "".join(name_chars)
+        name = _directive_name(raw, prefix_length)
         self.index = j
         self._mark(self.code_lines, start_line)
         self.code_on_line = True
@@ -310,7 +336,7 @@ class _Scanner:
             if ch == "/" and i + 1 < n and s[i + 1] == "*":
                 self._scan_block_comment()
                 continue
-            if ch == "#" and not self.code_on_line:
+            if not self.code_on_line and (ch == "#" or s.startswith("%:", i)):
                 self._scan_directive()
                 continue
             literal = self._try_literal()
@@ -319,33 +345,41 @@ class _Scanner:
                 self._scan_literal(kind, quote_index)
                 continue
             if ch.isdigit() or (ch == "." and i + 1 < n and s[i + 1].isdigit()):
+                token_line = self.line
                 j = i + 1
                 while j < n:
                     c = s[j]
-                    if c.isalnum() or c in "_'.":
+                    if c == "\\" and j + 1 < n and s[j + 1] == "\n":
+                        j += 2
+                        self.line += 1
+                    elif c.isalnum() or c in "_'.":
                         j += 1
                     elif c in "+-" and j > i and s[j - 1] in "eEpP":
                         j += 1
                     else:
                         break
                 self.index = j
-                self._mark(self.code_lines, self.line)
-                self.tokens.append(Token("number", s[i:j], self.line, self.line))
+                self._mark(self.code_lines, token_line)
+                self.tokens.append(Token("number", s[i:j].replace("\\\n", ""), token_line, self.line))
                 self.code_on_line = True
                 continue
             if ch.isalpha() or ch in "_$" or ord(ch) >= 128:
+                token_line = self.line
                 j = i + 1
                 while j < n:
                     c = s[j]
                     if c.isalnum() or c in "_$" or ord(c) >= 128:
                         j += 1
+                    elif c == "\\" and j + 1 < n and s[j + 1] == "\n":
+                        j += 2
+                        self.line += 1
                     elif c == "\\" and j + 1 < n and s[j + 1] in "uU":
                         j += 2
                     else:
                         break
                 self.index = j
-                self._mark(self.code_lines, self.line)
-                self.tokens.append(Token("ident", s[i:j], self.line, self.line))
+                self._mark(self.code_lines, token_line)
+                self.tokens.append(Token("ident", s[i:j].replace("\\\n", ""), token_line, self.line))
                 self.code_on_line = True
                 continue
             matched = None

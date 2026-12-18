@@ -24,6 +24,8 @@ def _make_report_project():
         files.append(analyze_source(source, f"group_{index // 6}/mod_{index:02d}.c", language="c"))
     big = "\n".join(f"int big_fn_{j:03d}(void) {{ return {j}; }}" for j in range(450)) + "\n"
     files.append(analyze_source(big, "group_b/big_02.c", language="c"))
+    hostile = "int foo<svg/onload=document.body.dataset.xss=1>(int a) { return a; }\n"
+    files.append(analyze_source(hostile, "group_x/<img src=x onerror=alert(1)>.c", language="c"))
     report = render_html(files, build_thresholds(), generated="2026-12-18 21:00")
     return report
 

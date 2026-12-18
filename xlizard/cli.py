@@ -115,7 +115,8 @@ def _select_format(args: argparse.Namespace) -> str:
 
 
 def _read_path_file(filename: str) -> list[str]:
-    data = open(filename, "rb").read()
+    with open(filename, "rb") as handle:
+        data = handle.read()
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -154,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.input_file:
         try:
             paths = _read_path_file(args.input_file)
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             print(f"xlizard: error: cannot read input file: {exc}", file=sys.stderr)
             return 2
     try:
@@ -182,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.warning_msvs:
         content = format_warnings_msvs(violations)
     elif fmt == "html":
-        content = render_html(run.files, thresholds, title=args.report_title)
+        content = render_html(run.files, thresholds, title=args.report_title,
+                              violations=violations)
     elif fmt == "xml":
         content = render_xml(run.files, generated=generated_iso)
     elif fmt == "csv":

@@ -35,11 +35,11 @@ def analyze_paths(paths, *, exclude_patterns=None, languages=None, threads: int 
                                languages=languages, excluded_dirs=excluded_dirs)
     run = AnalysisRun(warnings=list(discovery.warnings))
     files = discovery.files
-    if not files:
-        return run
     workers = os.cpu_count() or 1 if threads == 0 else threads
     if workers < 1:
         raise ValueError("threads must be zero (all cores) or a positive integer")
+    if not files:
+        return run
     if workers == 1 or len(files) == 1:
         results = [_analyze_safe(path, max_file_size) for path in files]
     else:

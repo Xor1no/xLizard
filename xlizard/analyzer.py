@@ -122,6 +122,13 @@ def _find_param_open(tokens: list[Token], forward: dict[int, int],
         value = token.value
         if value in (";", "{", "}"):
             return None
+        if value == "<" and i > boundary:
+            previous = tokens[i - 1]
+            if previous.value != "operator" and (previous.kind == "ident" or previous.value in (">", ">>")):
+                after_angles = _skip_angles(tokens, i, limit)
+                if after_angles is not None:
+                    i = after_angles
+                    continue
         if value == "[":
             close = forward.get(i)
             if close is None or close >= limit:
@@ -166,6 +173,8 @@ def _template_name_start(tokens: list[Token], close_index: int, boundary: int) -
 
 
 def _qualified_start(tokens: list[Token], start: int, boundary: int) -> int:
+    if start - 1 >= boundary and tokens[start - 1].value == "~":
+        start -= 1
     while start - 1 >= boundary and tokens[start - 1].value == "::":
         close = start - 2
         if close < boundary:
@@ -179,11 +188,9 @@ def _qualified_start(tokens: list[Token], start: int, boundary: int) -> int:
             comp_start = close
         else:
             break
+        if comp_start - 1 >= boundary and tokens[comp_start - 1].value == "~":
+            comp_start -= 1
         start = comp_start
-        if start - 1 >= boundary and tokens[start - 1].value == "~":
-            start -= 1
-    if start - 1 >= boundary and tokens[start - 1].value == "~":
-        start -= 1
     # A leading global qualifier ::foo is part of the displayed name only when
     # it is explicitly present in the definition.
     if start - 1 >= boundary and tokens[start - 1].value == "::":
@@ -228,6 +235,10 @@ def _extract_name(tokens: list[Token], boundary: int, param_open: int) -> tuple[
             component = op_index - 2
             if component >= boundary and tokens[component].kind == "ident":
                 qualifier_start = _qualified_start(tokens, component, boundary)
+            elif component >= boundary and tokens[component].value == ">":
+                found = _template_name_start(tokens, component, boundary)
+                qualifier_start = (_qualified_start(tokens, found, boundary)
+                                   if found is not None else op_index - 1)
             else:
                 qualifier_start = op_index - 1
         spelling = _format_operator(tokens, op_index, param_open)
@@ -275,6 +286,29 @@ def _prefix_is_declaration(tokens: list[Token], boundary: int, name_start: int) 
     return True
 
 
+def _looks_like_template_open(tokens: list[Token], index: int, end: int) -> bool:
+    """A '<' after a name is a template argument list only if a closing '>' follows."""
+    depth = 0
+    for k in range(index + 1, end):
+        token = tokens[k]
+        value = token.value
+        if value in ("(", "[", "{"):
+            depth += 1
+        elif value in (")", "]", "}"):
+            if depth:
+                depth -= 1
+            else:
+                return False
+        elif depth == 0:
+            if value in (">", ">>"):
+                return True
+            if value in (";", "=", "?"):
+                return False
+            if token.kind == "ident" and value in ("return", "if", "for", "while", "case"):
+                return False
+    return False
+
+
 def _split_top_level(tokens: list[Token], start: int, end: int) -> list[tuple[int, int]]:
     parts: list[tuple[int, int]] = []
     part_start = start
@@ -291,7 +325,8 @@ def _split_top_level(tokens: list[Token], start: int, end: int) -> list[tuple[in
             elif value == "{": brace += 1
             elif value == "}": brace = max(0, brace - 1)
             elif value == "<" and previous is not None and (previous.kind == "ident" or previous.value in (">", ">>")) and angle == 0:
-                angle = 1
+                if _looks_like_template_open(tokens, index, end):
+                    angle = 1
             elif value == "<" and angle:
                 angle += 1
             elif value == ">" and angle:
@@ -354,17 +389,30 @@ def _ctor_body(tokens: list[Token], forward: dict[int, int], colon: int, limit: 
 
 
 def _body_after_trailing(tokens: list[Token], forward: dict[int, int],
-                         close_index: int, limit: int) -> int | None:
+                         close_index: int, limit: int) -> tuple[int, bool] | None:
     j = close_index + 1
+    is_try = False
     while j < limit:
         value = tokens[j].value
         if value == "{":
-            return j
+            return j, is_try
         if value in (";", "=", ",", "}"):
             return None
         if value in ("const", "volatile", "override", "final", "mutable", "constexpr",
-                     "consteval", "try", "&", "&&"):
+                     "consteval", "&", "&&"):
             j += 1
+            continue
+        if value == "try":
+            is_try = True
+            j += 1
+            continue
+        if value in ("__attribute__", "__attribute", "__declspec", "alignas", "_Alignas"):
+            j += 1
+            if j < limit and tokens[j].value == "(":
+                close = forward.get(j)
+                if close is None or close >= limit:
+                    return None
+                j = close + 1
             continue
         if value == "[":
             close = forward.get(j)
@@ -385,9 +433,13 @@ def _body_after_trailing(tokens: list[Token], forward: dict[int, int],
             while j < limit:
                 v = tokens[j].value
                 if v == "{":
-                    return j
+                    return j, is_try
                 if v in (";", "="):
                     return None
+                if v == "try":
+                    is_try = True
+                    j += 1
+                    continue
                 if v in ("(", "["):
                     close = forward.get(j)
                     if close is None or close >= limit:
@@ -401,9 +453,31 @@ def _body_after_trailing(tokens: list[Token], forward: dict[int, int],
             while j < limit:
                 v = tokens[j].value
                 if v == "{":
-                    return j
+                    return j, is_try
                 if v in (";", "="):
                     return None
+                if v == "requires":
+                    k = j + 1
+                    if k < limit and tokens[k].value == "(":
+                        close = forward.get(k)
+                        if close is None or close >= limit:
+                            return None
+                        if close + 1 < limit and tokens[close + 1].value == "{":
+                            end = forward.get(close + 1)
+                            if end is None or end >= limit:
+                                return None
+                            j = end + 1
+                        else:
+                            j = close + 1
+                        continue
+                    if k < limit and tokens[k].value == "{":
+                        end = forward.get(k)
+                        if end is None or end >= limit:
+                            return None
+                        j = end + 1
+                        continue
+                    j = k
+                    continue
                 if v in ("(", "["):
                     close = forward.get(j)
                     if close is None or close >= limit:
@@ -413,8 +487,10 @@ def _body_after_trailing(tokens: list[Token], forward: dict[int, int],
                 j += 1
             return None
         if value == ":":
-            return _ctor_body(tokens, forward, j, limit)
-        return _kr_body(tokens, forward, j, limit)
+            body = _ctor_body(tokens, forward, j, limit)
+            return (body, is_try) if body is not None else None
+        body = _kr_body(tokens, forward, j, limit)
+        return (body, is_try) if body is not None else None
     return None
 
 
@@ -462,12 +538,25 @@ def _try_function(tokens: list[Token], forward: dict[int, int],
         return None
     if not _prefix_is_declaration(tokens, boundary, name_start):
         return None
-    body_open = _body_after_trailing(tokens, forward, param_close, limit)
-    if body_open is None:
+    body_result = _body_after_trailing(tokens, forward, param_close, limit)
+    if body_result is None:
         return None
+    body_open, is_try = body_result
     end_index = forward.get(body_open)
     if end_index is None:
         return None
+    if is_try:
+        while end_index + 1 < limit and tokens[end_index + 1].value == "catch":
+            catch_index = end_index + 1
+            if catch_index + 1 >= limit or tokens[catch_index + 1].value != "(":
+                break
+            paren_close = forward.get(catch_index + 1)
+            if paren_close is None or paren_close + 1 >= limit or tokens[paren_close + 1].value != "{":
+                break
+            block_close = forward.get(paren_close + 1)
+            if block_close is None or block_close >= limit:
+                break
+            end_index = block_close
     parameters, _ = _parse_parameters(tokens, param_open, param_close)
     long_name = f"{name}({', '.join(parameters)})"
     return _FunctionSpan(name, long_name, boundary, body_open, end_index,
@@ -660,13 +749,29 @@ def _known_types(tokens: list[Token]) -> set[str]:
             known.add(tokens[i + 1].value)
         if token.kind == "ident" and value == "typedef":
             j = i + 1
-            last_ident = None
-            while j < n and tokens[j].value != ";":
-                if tokens[j].kind == "ident":
-                    last_ident = tokens[j].value
+            top_level: list[str] = []
+            braces = parens = brackets = 0
+            while j < n:
+                tv = tokens[j].value
+                if tv == "{":
+                    braces += 1
+                elif tv == "}":
+                    braces = max(0, braces - 1)
+                elif tv == "(":
+                    parens += 1
+                elif tv == ")":
+                    parens = max(0, parens - 1)
+                elif tv == "[":
+                    brackets += 1
+                elif tv == "]":
+                    brackets = max(0, brackets - 1)
+                elif tv == ";" and braces == parens == brackets == 0:
+                    break
+                elif braces == parens == brackets == 0 and tokens[j].kind == "ident":
+                    top_level.append(tv)
                 j += 1
-            if last_ident:
-                known.add(last_ident)
+            if top_level:
+                known.add(top_level[-1])
         if token.kind == "ident" and value == "template" and i + 1 < n and tokens[i + 1].value == "<":
             j = i + 2
             depth = 1
@@ -696,6 +801,20 @@ def _type_like(value: str, known: set[str]) -> bool:
     return bool(value) and value[0].isupper() and any(c.islower() for c in value)
 
 
+def _has_top_level_delimiter(tokens: list[Token], start: int, end: int,
+                             delimiters: tuple[str, ...]) -> bool:
+    depth = 0
+    for k in range(start, end):
+        value = tokens[k].value
+        if value in ("(", "[", "{"):
+            depth += 1
+        elif value in (")", "]", "}"):
+            depth = max(0, depth - 1)
+        elif depth == 0 and value in delimiters:
+            return True
+    return False
+
+
 def _expression_before(tokens: list[Token], index: int, known: set[str],
                        decl_ranges: list[tuple[int, int]],
                        body_ranges: list[tuple[int, int]]) -> bool:
@@ -721,7 +840,17 @@ def _expression_before(tokens: list[Token], index: int, known: set[str],
             else:
                 owner = tokens[j - 1] if j > 0 else None
                 if owner is not None and owner.kind == "ident" and owner.value in _CONTROL_PAREN_KEYWORDS:
+                    if owner.value == "catch":
+                        return False
+                    if owner.value == "for":
+                        return _has_top_level_delimiter(tokens, j + 1, index, (";", ":"))
+                    if owner.value == "if":
+                        return _has_top_level_delimiter(tokens, j + 1, index, (";",))
+                    if owner.value in ("switch", "while"):
+                        return True
                     return True
+                if owner is not None and owner.kind == "op" and owner.value == "]":
+                    return False  # lambda parameter list: [](T&& value)
                 if owner is not None and owner.kind == "ident" and owner.value not in ("operator",):
                     # Inside a function body a plain call/group is an expression;
                     # outside it, a parenthesised list is normally parameters.
@@ -903,7 +1032,7 @@ def _is_rvalue_ref(tokens: list[Token], i: int, known: set[str],
     else:
         return False
     if nxt.kind != "ident":
-        if nxt.value in (">", ">>", ",", ")", ";", "{", "..."):
+        if nxt.value in (">", ">>", ",", ")", ";", "{", "...", "["):
             return True
         if nxt.value != "&":
             return False
