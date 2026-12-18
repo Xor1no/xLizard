@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from .. import __version__
 from ..models import FileInfo
 
-_INVALID_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_INVALID_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
 
 
 def xml_text(value: object) -> str:

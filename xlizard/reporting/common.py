@@ -36,7 +36,7 @@ def terminal_safe(value: object) -> str:
             out.append("\\r")
         elif char == "\t":
             out.append("\\t")
-        elif code < 32 or code == 127 or 128 <= code < 160:
+        elif code < 32 or code == 127 or 128 <= code < 160 or 0xD800 <= code <= 0xDFFF:
             out.append(f"\\x{code:02x}")
         else:
             out.append(char)
@@ -47,7 +47,7 @@ def html_escape(value: object) -> str:
     cleaned: list[str] = []
     for char in str(value):
         code = ord(char)
-        if code < 32 or code == 127 or 128 <= code < 160:
+        if code < 32 or code == 127 or 128 <= code < 160 or 0xD800 <= code <= 0xDFFF:
             cleaned.append(f"\\x{code:02x}")
         else:
             cleaned.append(char)
@@ -56,7 +56,7 @@ def html_escape(value: object) -> str:
 
 def json_for_script(data: Any) -> str:
     """Serialize JSON so it cannot terminate the surrounding script element."""
-    encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    encoded = json.dumps(data, ensure_ascii=True, separators=(",", ":"))
     return (encoded.replace("&", "\\u0026").replace("<", "\\u003c")
             .replace(">", "\\u003e").replace("\u2028", "\\u2028")
             .replace("\u2029", "\\u2029"))

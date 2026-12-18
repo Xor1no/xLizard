@@ -118,13 +118,29 @@ def load_whitelist(path: str | Path) -> list[tuple[str | None, frozenset[str]]]:
             continue
         filename = None
         names = line
-        if ":" in line:
-            maybe_file, maybe_names = line.split(":", 1)
-            if maybe_file.strip() and might_be_path(maybe_file):
-                filename = _normalize_path(maybe_file.strip())
+        separator = _whitelist_separator(line)
+        if separator is not None:
+            maybe_file = line[:separator].strip()
+            maybe_names = line[separator + 1:]
+            if maybe_file:
+                filename = _normalize_path(maybe_file)
                 names = maybe_names
         entries.append((filename, frozenset(n.strip() for n in names.split(",") if n.strip())))
     return entries
+
+
+def _whitelist_separator(line: str) -> int | None:
+    for index, char in enumerate(line):
+        if char != ":":
+            continue
+        if index == 1 and line[0].isalpha():
+            continue  # Windows drive letter
+        if index > 0 and line[index - 1] == ":":
+            continue
+        if index + 1 < len(line) and line[index + 1] == ":":
+            continue  # C++ namespace separator
+        return index
+    return None
 
 
 def might_be_path(text: str) -> bool:
