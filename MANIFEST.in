@@ -1,0 +1,3 @@
+include AGENTS.md CHANGELOG.md LICENSE README.md
+recursive-include xlizard/assets *
+recursive-include tests *.py

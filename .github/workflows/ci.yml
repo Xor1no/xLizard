@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [v2, main]
+  pull_request:
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: CLI smoke test
+        run: |
+          python -m xlizard --version
+          python -m xlizard --html -o report.html .
+      - name: Verify report has no external resources
+        run: python -c "from pathlib import Path; s=Path('report.html').read_text(encoding='utf-8'); assert 'cdn.jsdelivr.net' not in s and '<script src' not in s"
