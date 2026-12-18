@@ -61,7 +61,7 @@ xlizard/
     xml_report.py    машиночитаемый XML
     csv_report.py    CSV через csv.writer
     checkstyle.py    Checkstyle XML только с нарушениями
-  assets/            report.css, report.js, report-shell.html (+ duck при необходимости)
+  assets/            report.css, report.js, report-shell.html
 tests/               unittest, без внешних библиотек
 ```
 
@@ -109,6 +109,10 @@ tests/               unittest, без внешних библиотек
 вкладки Dashboard/Files/Advanced, раскрывающиеся файлы, подсказки порогов,
 тёмная/светлая темы, адаптивность, топ сложных функций, статистика по каталогам.
 Шрифты только системные. Графики рисуются собственным vanilla-JS на Canvas 2D.
+Строки функций не должны попадать в начальный DOM: они рендерятся из индекса
+`XLIZARD_DATA.files` лениво, порциями по 200. Поиск обязан идти по индексу,
+подсветка — только через `createElement`/`createTextNode`/`textContent`.
+Игра с утками временно удалена; не возвращать без исправления и браузерного теста.
 
 Перед коммитом изменений отчёта запускать тесты безопасности: строка
 `int foo<svg/onload=document.body.dataset.xss=1>(int a){return a;}` должна попадать
@@ -125,6 +129,11 @@ py -3 -m xlizard --version
 Для сборки использовать отдельное окружение с `build`/`setuptools`, затем ставить
 собранный wheel в чистое окружение и повторять smoke-тесты. В репозиторий не
 коммитить `build/`, `dist/`, `*.egg-info`, `__pycache__`, отчёты и кэши.
+Браузерные проверки: `set XLIZARD_BROWSER_TESTS=1` (PowerShell:
+`$env:XLIZARD_BROWSER_TESTS='1'`) и `python -m unittest tests.test_browser_e2e -v`.
+Нужны Node 22+ и Chrome/Chromium/Edge. Тест проверяет отсутствие JS-ошибок,
+пять графиков, вкладки, темы, ленивые строки, лимит 200, поиск, `<mark>`,
+подсветку/приглушение строк, прокрутку и восстановление раскрытия.
 
 ## Git и релиз
 
@@ -137,5 +146,5 @@ py -3 -m xlizard --version
   `Requires-Dist` пуст; установка wheel в чистый каталог; запуск `xlizard --version`,
   HTML, XML, CSV, Checkstyle на тестовом C и C++ проекте; проверка отсутствия
   внешних URL в HTML; обновить `CHANGELOG.md`.
-* `main` синхронизирован с релизом 2.0.0 (merge ветки `v2`, тег `v2.0.0`).
+* `main` синхронизирован с релизом 2.0.1 (merge ветки `v2`, тег `v2.0.1`).
   Не переписывать историю force-push без явной просьбы.
