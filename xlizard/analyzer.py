@@ -26,6 +26,12 @@ _TYPE_WORDS = frozenset({
     "enum", "decltype", "size_t", "ssize_t", "ptrdiff_t", "uint8_t", "uint16_t",
     "uint32_t", "uint64_t", "int8_t", "int16_t", "int32_t", "int64_t", "intptr_t",
     "uintptr_t", "FILE", "HANDLE", "BOOL", "DWORD", "LPVOID", "LPCSTR",
+    # Common standard-library type names visible after using-declarations.
+    # This keeps pointer/rvalue classification useful without a compiler front end.
+    "string", "wstring", "string_view", "vector", "map", "unordered_map",
+    "set", "unordered_set", "multimap", "multiset", "list", "deque", "array",
+    "pair", "tuple", "optional", "variant", "unique_ptr", "shared_ptr",
+    "weak_ptr", "function", "thread", "mutex", "span",
 })
 _CCN_KEYWORDS = frozenset({"if", "for", "while", "case", "catch"})
 _CCN_DIRECTIVES = frozenset({"if", "ifdef", "ifndef", "elif"})

@@ -173,7 +173,7 @@
             [D.complexity_distribution.low, D.complexity_distribution.medium, D.complexity_distribution.high],
             ['#43e97b', '#ff9800', '#ff057c'], 'functions');
         drawBars(byId('metricsChart'),
-            ['Complexity', 'Comments %', 'Depth', 'Pointers', 'Directives', 'Logical', 'Conditional'],
+            ['Complexity', 'Comments %', 'Depth', 'Pointers*', 'Directives', 'Logical*', 'Conditional'],
             [D.avg_metrics.complexity, D.avg_metrics.comments, D.avg_metrics.depth,
              D.avg_metrics.pointers, D.avg_metrics.directives, D.avg_metrics.logical_ops,
              D.avg_metrics.conditionals],

@@ -41,3 +41,15 @@ jobs:
         env:
           XLIZARD_BROWSER_TESTS: "1"
         run: python -m unittest tests.test_browser_e2e -v
+
+  differential:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install independent reference tooling only
+        run: python -m pip install "lizard==1.26.2"
+      - name: Compare CCN and parameters with upstream Lizard
+        run: python -m unittest tests.test_differential -v

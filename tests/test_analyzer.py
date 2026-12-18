@@ -261,6 +261,22 @@ int use_qualified() {
         self.assertEqual(result.pointer_operations, 1)
         self.assertEqual([function.name for function in result.functions], ["use_qualified"])
 
+    def test_using_namespace_std_lowercase_types_are_recognized(self):
+        src = """using namespace std;
+int measure() {
+    string *label = 0;
+    string&& temporary = string("x");
+    bool ok = true && label != 0;
+    return ok ? 1 : 0;
+}
+"""
+        result = analyze_source(src, "std_types.cpp")
+        function = result.functions[0]
+        self.assertEqual(function.parameter_count, 0)
+        self.assertEqual(function.ccn, 3)       # base + logical && + ternary
+        self.assertEqual(result.pointer_operations, 1)
+        self.assertEqual(result.logical_operators, 1)
+
     def test_template_parameters_with_commas(self):
         src = """template <typename K, typename V>
 int merge(const std::map<K, V>& left, int (&callback)(K, V), V right = V{}) {

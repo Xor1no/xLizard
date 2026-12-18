@@ -873,6 +873,12 @@ button.file-header {
 .glass-footer a {
     color: inherit;
 }
+.heuristic-note {
+    margin: 0.75rem 0.25rem 0;
+    color: var(--text-secondary, #aab0c8);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
 
 .search-mark {
     background: #ffd166;

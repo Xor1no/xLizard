@@ -43,15 +43,17 @@ def _severity(value: float, limit: float, safe_factor: float = 0.5) -> str:
 
 
 def _badge(value: object, label: str, limit: float | None = None,
-           safe_factor: float = 0.5, *, info: bool = False) -> str:
+           safe_factor: float = 0.5, *, info: bool = False, note: str = "") -> str:
     if info or limit is None:
         css = "info"
-        tooltip = ""
+        tooltip = note
     else:
         css = _severity(float(value), float(limit), safe_factor)
         safe_line = round(float(limit) * safe_factor, 1)
         tooltip = (f"Threshold: \u2264{safe_line} safe, \u2264{limit} warning, "
                    f">{limit} danger")
+        if note:
+            tooltip += " " + note
     tip = (f'<div class="tooltip-icon" data-tooltip="{_esc(tooltip)}">?</div>' if tooltip else "")
     return (f'<div class="glass-badge {css}"><span class="badge-value">{_esc(value)}</span>'
             f'<span class="badge-label">{_esc(label)}</span>{tip}</div>')
@@ -80,9 +82,11 @@ def _file_card(info: FileInfo, thresholds: dict[str, int], file_index: int) -> s
         _badge(info.active_function_count, "Active Funcs", thresholds["function_count"]),
         _badge(info.disabled_function_count, "DSB Func"),
         _badge(info.max_block_depth, "Max Depth", thresholds["max_block_depth"], 0.7),
-        _badge(info.pointer_operations, "Ptr Ops", thresholds["pointer_operations"]),
+        _badge(info.pointer_operations, "Ptr Ops*", thresholds["pointer_operations"],
+               note="Heuristic estimate: ambiguous typedefs or references may be approximated."),
         _badge(info.preprocessor_directives, "PP Directives", thresholds["preprocessor_directives"]),
-        _badge(info.logical_operators, "Logical", thresholds["logical_operators"]),
+        _badge(info.logical_operators, "Logical*", thresholds["logical_operators"],
+               note="Heuristic estimate: rvalue references are excluded by context."),
         _badge(info.conditional_statements, "Branches", thresholds["conditional_statements"]),
         _badge(f"{info.comment_percentage:.1f}%", "Comments", info=True),
     ]
@@ -218,6 +222,38 @@ def build_dashboard_data(files: list[FileInfo], thresholds: dict[str, int],
     }
 
 
+def build_directory_stats(files: list[FileInfo], violations: list[Violation]) -> list[dict]:
+    """Directory rows for Advanced: CCN is averaged per active function, other fields per file."""
+    groups: dict[str, list[FileInfo]] = {}
+    for info in files:
+        groups.setdefault(dirname(info.filename), []).append(info)
+    result: list[dict] = []
+    for directory in sorted(groups, key=str.casefold):
+        infos = groups[directory]
+        functions = [fn for info in infos for fn in info.active_functions]
+        names = {info.filename for info in infos}
+        problem_functions = len({
+            (v.filename, v.name, v.line) for v in violations
+            if v.scope == "function" and v.filename in names
+        })
+        count = len(infos)
+        result.append({
+            "name": directory,
+            "file_count": count,
+            "function_count": len(functions),
+            "avg_complexity": sum(fn.ccn for fn in functions) / len(functions) if functions else 0.0,
+            "max_complexity": max((fn.ccn for fn in functions), default=0),
+            "problem_functions": problem_functions,
+            "avg_comments": sum(i.comment_percentage for i in infos) / count,
+            "avg_depth": sum(i.max_block_depth for i in infos) / count,
+            "avg_pointers": sum(i.pointer_operations for i in infos) / count,
+            "avg_directives": sum(i.preprocessor_directives for i in infos) / count,
+            "avg_logical": sum(i.logical_operators for i in infos) / count,
+            "avg_conditional": sum(i.conditional_statements for i in infos) / count,
+        })
+    return result
+
+
 def _advanced_html(files: list[FileInfo], thresholds: dict[str, int],
                    violations: list[Violation]) -> str:
     active_rows = []
@@ -239,27 +275,15 @@ def _advanced_html(files: list[FileInfo], thresholds: dict[str, int],
         top_rows, "No active functions found",
     )
 
-    groups: dict[str, list[FileInfo]] = {}
-    for info in files:
-        groups.setdefault(dirname(info.filename), []).append(info)
     directory_rows = []
-    for directory in sorted(groups, key=str.casefold):
-        infos = groups[directory]
-        functions = [fn for info in infos for fn in info.active_functions]
-        avg_ccn = sum(fn.ccn for fn in functions) / len(functions) if functions else 0.0
-        max_ccn = max((fn.ccn for fn in functions), default=0)
-        problem_funcs = len({(v.filename, v.name, v.line) for v in violations
-                             if v.scope == "function" and v.filename in {i.filename for i in infos}})
-        count = len(infos)
+    for stat in build_directory_stats(files, violations):
         directory_rows.append(
-            f"<tr><td>{_esc(directory)}</td><td>{count}</td><td>{len(functions)}</td>"
-            f"<td>{avg_ccn:.1f}</td><td>{max_ccn}</td><td>{problem_funcs}</td>"
-            f"<td>{sum(i.comment_percentage for i in infos)/count:.1f}%</td>"
-            f"<td>{sum(i.max_block_depth for i in infos)/count:.1f}</td>"
-            f"<td>{sum(i.pointer_operations for i in infos)/count:.1f}</td>"
-            f"<td>{sum(i.preprocessor_directives for i in infos)/count:.1f}</td>"
-            f"<td>{sum(i.logical_operators for i in infos)/count:.1f}</td>"
-            f"<td>{sum(i.conditional_statements for i in infos)/count:.1f}</td></tr>"
+            f"<tr><td>{_esc(stat['name'])}</td><td>{stat['file_count']}</td>"
+            f"<td>{stat['function_count']}</td><td>{stat['avg_complexity']:.1f}</td>"
+            f"<td>{stat['max_complexity']}</td><td>{stat['problem_functions']}</td>"
+            f"<td>{stat['avg_comments']:.1f}%</td><td>{stat['avg_depth']:.1f}</td>"
+            f"<td>{stat['avg_pointers']:.1f}</td><td>{stat['avg_directives']:.1f}</td>"
+            f"<td>{stat['avg_logical']:.1f}</td><td>{stat['avg_conditional']:.1f}</td></tr>"
         )
     directory_html = _table(
         ["Directory", "Files", "Functions", "Avg CCN", "Max CCN", "Problem functions",
