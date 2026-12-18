@@ -289,6 +289,7 @@ def _prefix_is_declaration(tokens: list[Token], boundary: int, name_start: int) 
 def _looks_like_template_open(tokens: list[Token], index: int, end: int) -> bool:
     """A '<' after a name is a template argument list only if a closing '>' follows."""
     depth = 0
+    angle = 1
     for k in range(index + 1, end):
         token = tokens[k]
         value = token.value
@@ -300,8 +301,16 @@ def _looks_like_template_open(tokens: list[Token], index: int, end: int) -> bool
             else:
                 return False
         elif depth == 0:
-            if value in (">", ">>"):
-                return True
+            if value == "<":
+                angle += 1
+            elif value == ">":
+                angle -= 1
+                if angle == 0:
+                    return True
+            elif value == ">>":
+                angle -= 2
+                if angle <= 0:
+                    return True
             if value in (";", "=", "?"):
                 return False
             if token.kind == "ident" and value in ("return", "if", "for", "while", "case"):
@@ -750,6 +759,7 @@ def _known_types(tokens: list[Token]) -> set[str]:
         if token.kind == "ident" and value == "typedef":
             j = i + 1
             top_level: list[str] = []
+            pointer_aliases: list[str] = []
             braces = parens = brackets = 0
             while j < n:
                 tv = tokens[j].value
@@ -769,9 +779,13 @@ def _known_types(tokens: list[Token]) -> set[str]:
                     break
                 elif braces == parens == brackets == 0 and tokens[j].kind == "ident":
                     top_level.append(tv)
+                elif (braces == brackets == 0 and parens > 0 and tv in ("*", "&")
+                      and j + 1 < n and tokens[j + 1].kind == "ident"):
+                    pointer_aliases.append(tokens[j + 1].value)
                 j += 1
             if top_level:
                 known.add(top_level[-1])
+            known.update(pointer_aliases)
         if token.kind == "ident" and value == "template" and i + 1 < n and tokens[i + 1].value == "<":
             j = i + 2
             depth = 1
@@ -815,6 +829,43 @@ def _has_top_level_delimiter(tokens: list[Token], start: int, end: int,
     return False
 
 
+def _declarator_initializer_follows(tokens: list[Token], index: int) -> bool:
+    """After a declarator operator: is the declared name followed by '=', ':', '{' or '('?"""
+    j, n = index + 1, len(tokens)
+    if j >= n:
+        return False
+    if tokens[j].value == "[":
+        depth = 0
+        while j < n:
+            if tokens[j].value == "[":
+                depth += 1
+            elif tokens[j].value == "]":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            elif depth == 0 and tokens[j].value in (";", "{", "}"):
+                return False
+            j += 1
+    elif tokens[j].kind == "ident":
+        j += 1
+    else:
+        return False
+    # Arrays of pointers: ``T *items[4] = ...``.
+    while j < n and tokens[j].value == "[":
+        depth = 0
+        while j < n:
+            if tokens[j].value == "[":
+                depth += 1
+            elif tokens[j].value == "]":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            j += 1
+    return j < n and tokens[j].value in ("=", "{", "(", ":")
+
+
 def _expression_before(tokens: list[Token], index: int, known: set[str],
                        decl_ranges: list[tuple[int, int]],
                        body_ranges: list[tuple[int, int]]) -> bool:
@@ -843,9 +894,13 @@ def _expression_before(tokens: list[Token], index: int, known: set[str],
                     if owner.value == "catch":
                         return False
                     if owner.value == "for":
-                        return _has_top_level_delimiter(tokens, j + 1, index, (";", ":"))
+                        if _has_top_level_delimiter(tokens, j + 1, index, (";", ":")):
+                            return True
+                        return not _declarator_initializer_follows(tokens, index)
                     if owner.value == "if":
-                        return _has_top_level_delimiter(tokens, j + 1, index, (";",))
+                        if _has_top_level_delimiter(tokens, j + 1, index, (";",)):
+                            return True
+                        return not _declarator_initializer_follows(tokens, index)
                     if owner.value in ("switch", "while"):
                         return True
                     return True

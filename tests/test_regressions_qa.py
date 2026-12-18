@@ -172,10 +172,16 @@ class QARegressionTests(unittest.TestCase):
         self.assertEqual(analyze_source(named, "typedef2.c", language="c").pointer_operations, 1)
 
     def test_d9_parameter_default_with_less_than(self):
-        source = "constexpr int x = 1, y = 2;\nvoid f(int a = x < y, int b = 2) {}\n"
+        source = (
+            "#include <vector>\n"
+            "constexpr int x = 1, y = 2;\n"
+            "void f(int a = x < y, int b = 2) {}\n"
+            "void g(int a = x < y, std::vector<int> b = {}) {}\n"
+        )
         compile_ok(self, GPP, "c++", "c++20", source)
         result = analyze_source(source, "default.cpp")
-        self.assertEqual([(f.name, f.parameter_count) for f in result.functions], [("f", 2)])
+        self.assertEqual([(f.name, f.parameter_count) for f in result.functions],
+                         [("f", 2), ("g", 2)])
 
     def test_d10_trailing_requires_expression_is_not_the_body(self):
         source = (
@@ -240,6 +246,28 @@ class QARegressionTests(unittest.TestCase):
                 code = main(["-t", "-1", str(empty_dir)])
             self.assertEqual(code, 2)
             self.assertIn("threads", stderr.getvalue())
+
+    def test_n1_uppercase_variables_in_if_conditions_stay_expressions(self):
+        source = (
+            "int Foo = 1, bar = 1;\n"
+            "int Size = 4, count = 2;\n"
+            "int f() { if (Foo && bar) return 1; return 0; }\n"
+            "int g() { if (Size * count > 0) return 1; return 0; }\n"
+        )
+        compile_ok(self, GPP, "c++", "c++20", source)
+        result = analyze_source(source, "uppercase.cpp")
+        functions = {f.name: f for f in result.functions}
+        self.assertEqual((functions["f"].ccn, functions["g"].ccn), (3, 2))
+        self.assertEqual(result.logical_operators, 1)
+        self.assertEqual(result.pointer_operations, 0)
+
+    def test_n2_function_pointer_typedef_alias_remains_known(self):
+        source = (
+            "typedef int (*callback)();\n"
+            "int use(void) { callback *pp = 0; return pp != 0; }\n"
+        )
+        compile_ok(self, GCC, "c", "c17", source)
+        self.assertEqual(analyze_source(source, "callback.c", language="c").pointer_operations, 2)
 
 
 if __name__ == "__main__":
