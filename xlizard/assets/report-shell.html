@@ -52,7 +52,7 @@
                     <div class="card-header"><h2 class="card-title">Project Overview</h2></div>
                     <div class="metrics-grid">
                         <div class="metric-card"><div class="metric-icon" aria-hidden="true">CCN</div><div class="metric-value">@@AVG_COMPLEXITY@@</div><div class="metric-label">Average Complexity</div></div>
-                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">%</div><div class="metric-value">@@AVG_COMMENTS@@%</div><div class="metric-label">Average Comment Lines</div></div>
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">%</div><div class="metric-value">@@AVG_COMMENTS@@%</div><div class="metric-label">Average Comment %</div></div>
                         <div class="metric-card"><div class="metric-icon" aria-hidden="true">{}</div><div class="metric-value">@@AVG_DEPTH@@</div><div class="metric-label">Average Max Depth</div></div>
                         <div class="metric-card"><div class="metric-icon" aria-hidden="true">ƒ</div><div class="metric-value">@@TOTAL_FUNCTIONS@@</div><div class="metric-label">Active Functions</div></div>
                         <div class="metric-card"><div class="metric-icon" aria-hidden="true">DSB</div><div class="metric-value">@@TOTAL_DISABLED@@</div><div class="metric-label">Disabled Functions</div></div>
@@ -66,6 +66,7 @@
                     <div class="chart-container"><div class="chart-title">Depth vs Pointers</div><div class="chart-wrapper"><canvas id="depthPointersChart" aria-label="Block depth versus pointer operations" role="img"></canvas></div></div>
                     <div class="chart-container"><div class="chart-title">Code Composition</div><div class="chart-wrapper"><canvas id="compositionChart" aria-label="Code, comment-only and blank line composition" role="img"></canvas></div></div>
                 </div>
+                <p class="heuristic-note">* Pointer operations and logical operators are context-based estimates: ambiguous typedefs or rvalue-reference forms may be approximated. Other metrics follow the definitions in README.</p>
             </section>
 
             <section class="tab-content" id="filesTab" role="tabpanel">
