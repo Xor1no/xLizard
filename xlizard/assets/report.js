@@ -257,15 +257,137 @@
         });
     }
 
+    var FILE_DATA = DATA.files || [];
+    var TABLE_PAGE = 200;
+    var MAX_DIM_ROWS = 250;
+    var fileStates = {};
+    var searchView = { active: false, term: '' };
+    var thresholds = (DATA.dashboard && DATA.dashboard.thresholds) || {};
+
+    function stateFor(index) {
+        if (!fileStates[index]) fileStates[index] = { mode: '', term: '', shown: TABLE_PAGE };
+        return fileStates[index];
+    }
+
+    function node(tag, className, text) {
+        var item = document.createElement(tag);
+        if (className) item.className = className;
+        if (text !== undefined) item.textContent = text;
+        return item;
+    }
+
+    function writeHighlighted(element, text, term) {
+        while (element.firstChild) element.removeChild(element.firstChild);
+        if (!term) { element.textContent = text; return; }
+        var lower = text.toLowerCase();
+        var at = lower.indexOf(term);
+        if (at === -1) { element.textContent = text; return; }
+        var cursor = 0;
+        while (at !== -1) {
+            if (at > cursor) element.appendChild(document.createTextNode(text.slice(cursor, at)));
+            var mark = document.createElement('mark');
+            mark.className = 'search-mark';
+            mark.textContent = text.slice(at, at + term.length);
+            element.appendChild(mark);
+            cursor = at + term.length;
+            at = lower.indexOf(term, cursor);
+        }
+        if (cursor < text.length) element.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+
+    function metricClass(value, limit, disabled) {
+        if (disabled) return 'metric-value-warning';
+        return value > limit ? 'metric-value-high' : 'metric-value-low';
+    }
+
+    function renderTable(index, mode, term) {
+        var card = document.querySelector('.file-card[data-file-index="' + index + '"]');
+        var file = FILE_DATA[index];
+        if (!card || !file) return;
+        var host = card.querySelector('[data-table-host]');
+        if (!host) return;
+        var functions = file.functions || [];
+        var state = stateFor(index);
+        var normalized = mode === 'search' ? (term || '') : '';
+        if (state.mode !== mode || state.term !== normalized) {
+            state.mode = mode;
+            state.term = normalized;
+            state.shown = TABLE_PAGE;
+        }
+        host.textContent = '';
+        if (!functions.length) {
+            host.appendChild(node('div', 'status-note', 'No functions found'));
+            host.firstChild.style.padding = '1rem 1.5rem';
+            return;
+        }
+        var matched = [];
+        if (mode === 'search' && normalized) {
+            matched = functions.filter(function (fn) { return fn.name.toLowerCase().indexOf(normalized) !== -1; });
+        }
+        var dimOthers = mode === 'search' && matched.length > 0 && functions.length <= MAX_DIM_ROWS;
+        var rows = functions;
+        var available = functions.length;
+        if (mode === 'search' && matched.length > 0 && !dimOthers) {
+            rows = matched;
+            available = matched.length;
+        }
+        rows = rows.slice(0, state.shown);
+        var table = node('table', 'file-table');
+        var head = node('thead');
+        var headRow = node('tr');
+        ['Function', 'CCN', 'LOC', 'Tokens', 'Params', 'Depth', 'Status'].forEach(function (title) {
+            headRow.appendChild(node('th', '', title));
+        });
+        head.appendChild(headRow);
+        table.appendChild(head);
+        var body = node('tbody');
+        rows.forEach(function (fn) {
+            var isMatch = mode === 'search' && normalized && fn.name.toLowerCase().indexOf(normalized) !== -1;
+            var row = node('tr', fn.disabled ? 'function-disabled' : '');
+            if (isMatch) row.classList.add('search-hit');
+            if (mode === 'search' && matched.length > 0 && !isMatch) row.classList.add('search-dim');
+            var name = node('td', 'function-name');
+            name.title = fn.long_name || fn.name;
+            if (isMatch) writeHighlighted(name, fn.name, normalized); else name.textContent = fn.name;
+            row.appendChild(name);
+            row.appendChild(node('td', metricClass(fn.ccn, thresholds.cyclomatic_complexity, fn.disabled), String(fn.ccn)));
+            row.appendChild(node('td', metricClass(fn.nloc, thresholds.nloc, fn.disabled), String(fn.nloc)));
+            row.appendChild(node('td', metricClass(fn.tokens, thresholds.token_count, fn.disabled), String(fn.tokens)));
+            row.appendChild(node('td', metricClass(fn.params, thresholds.parameter_count, fn.disabled), String(fn.params)));
+            row.appendChild(node('td', metricClass(fn.depth, thresholds.max_block_depth, fn.disabled), String(fn.depth)));
+            row.appendChild(node('td', fn.disabled ? 'metric-value-warning' : 'metric-value-low', fn.disabled ? 'Disabled' : 'Analyzed'));
+            body.appendChild(row);
+        });
+        table.appendChild(body);
+        host.appendChild(table);
+        if (rows.length < available) {
+            var remaining = available - rows.length;
+            var more = node('button', 'glass-button', 'Show more (' + remaining + ' remaining)');
+            more.type = 'button';
+            more.style.margin = '0.75rem 1.5rem';
+            more.addEventListener('click', function () {
+                state.shown += TABLE_PAGE;
+                renderTable(index, mode, term);
+            });
+            host.appendChild(more);
+        }
+    }
+
     function setupFiles() {
         var headers = document.querySelectorAll('.file-header');
         headers.forEach(function (header) {
             header.addEventListener('click', function () {
                 var content = header.nextElementSibling;
-                if (!content) return;
+                var card = header.closest('.file-card');
+                if (!content || !card) return;
                 var expanded = content.classList.toggle('expanded');
                 header.classList.toggle('expanded', expanded);
                 header.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                if (expanded) {
+                    var index = parseInt(card.getAttribute('data-file-index'), 10);
+                    if (searchView.active) renderTable(index, 'search', searchView.term);
+                    else renderTable(index, 'all', '');
+                }
             });
         });
     }
@@ -277,47 +399,137 @@
         if (!input) return;
         var cards = Array.prototype.slice.call(document.querySelectorAll('.file-card'));
         var groups = Array.prototype.slice.call(document.querySelectorAll('.directory-group'));
+        var byIndex = {};
+        cards.forEach(function (card) { byIndex[card.getAttribute('data-file-index')] = card; });
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var savedExpansion = [];
+        var scrollKey = '';
+        var timer = null;
+        var totalFunctions = FILE_DATA.reduce(function (sum, file) { return sum + (file.functions || []).length; }, 0);
+
+        function restoreAfterSearch() {
+            cards.forEach(function (card) {
+                var name = card.querySelector('.file-name');
+                if (name) name.textContent = name.textContent;
+            });
+            savedExpansion.forEach(function (state) {
+                state.content.classList.toggle('expanded', state.expanded);
+                state.header.classList.toggle('expanded', state.expanded);
+                state.header.setAttribute('aria-expanded', state.expanded ? 'true' : 'false');
+                var host = state.content.querySelector('[data-table-host]');
+                if (host) host.textContent = '';
+                if (state.expanded) renderTable(state.index, 'all', '');
+            });
+            savedExpansion = [];
+            fileStates = {};
+        }
+
         function perform() {
             var term = input.value.trim().toLowerCase();
+            timer = null;
+            if (!term) {
+                searchView.active = false;
+                searchView.term = '';
+                cards.forEach(function (card) {
+                    card.style.display = '';
+                    var name = card.querySelector('.file-name');
+                    if (name) name.textContent = name.textContent;
+                });
+                groups.forEach(function (group) { group.style.display = ''; });
+                restoreAfterSearch();
+                scrollKey = '';
+                if (clear) clear.style.display = 'none';
+                if (status) status.textContent = '';
+                return;
+            }
+            if (!searchView.active) {
+                searchView.active = true;
+                savedExpansion = cards.map(function (card) {
+                    var header = card.querySelector('.file-header');
+                    var content = card.querySelector('.file-content');
+                    return {
+                        index: parseInt(card.getAttribute('data-file-index'), 10),
+                        header: header,
+                        content: content,
+                        expanded: content.classList.contains('expanded')
+                    };
+                });
+            }
+            searchView.term = term;
             var shown = 0;
+            var matchedFunctions = 0;
+            var firstTarget = null;
             cards.forEach(function (card) {
-                var haystack = (card.getAttribute('data-search') || '').toLowerCase();
-                var match = !term || haystack.indexOf(term) !== -1;
-                card.style.display = match ? '' : 'none';
-                if (match) {
-                    shown += 1;
-                    if (term) {
-                        var header = card.querySelector('.file-header'), content = card.querySelector('.file-content');
-                        if (header && content) {
-                            content.classList.add('expanded');
-                            header.classList.add('expanded');
-                            header.setAttribute('aria-expanded', 'true');
-                        }
-                    }
+                var name = card.querySelector('.file-name');
+                if (name) name.textContent = name.textContent;
+            });
+            FILE_DATA.forEach(function (file) {
+                var card = byIndex[String(file.index)];
+                if (!card) return;
+                var pathMatches = file.path.toLowerCase().indexOf(term) !== -1 || file.name.toLowerCase().indexOf(term) !== -1;
+                var matched = [];
+                (file.functions || []).forEach(function (fn) {
+                    if (fn.name.toLowerCase().indexOf(term) !== -1) matched.push(fn);
+                });
+                if (!pathMatches && matched.length === 0) {
+                    card.style.display = 'none';
+                    return;
+                }
+                shown += 1;
+                matchedFunctions += matched.length;
+                card.style.display = '';
+                var header = card.querySelector('.file-header');
+                var content = card.querySelector('.file-content');
+                var fileName = card.querySelector('.file-name');
+                content.classList.add('expanded');
+                header.classList.add('expanded');
+                header.setAttribute('aria-expanded', 'true');
+                writeHighlighted(fileName, file.name, term);
+                renderTable(file.index, 'search', term);
+                if (!firstTarget) {
+                    firstTarget = card.querySelector('tr.search-hit') || header;
                 }
             });
             groups.forEach(function (group) {
-                group.style.display = group.querySelector('.file-card:not([style*="display: none"])') ? '' : 'none';
+                var anyVisible = Array.prototype.slice.call(group.querySelectorAll('.file-card')).some(function (card) {
+                    return card.style.display !== 'none';
+                });
+                group.style.display = anyVisible ? '' : 'none';
             });
-            if (clear) clear.style.display = term ? 'inline-flex' : 'none';
-            if (status) status.textContent = term ? (shown + ' of ' + cards.length + ' files match') : '';
+            if (clear) clear.style.display = 'inline-flex';
+            if (status) {
+                status.textContent = shown + ' of ' + cards.length + ' files, ' +
+                    matchedFunctions + ' of ' + totalFunctions + ' functions';
+            }
+            var key = term + '|' + shown + '|' + matchedFunctions;
+            if (firstTarget && key !== scrollKey) {
+                scrollKey = key;
+                firstTarget.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+            }
         }
-        input.addEventListener('input', perform);
+        input.addEventListener('input', function () {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(perform, 120);
+        });
         if (clear) clear.addEventListener('click', function () {
-            input.value = ''; perform(); input.focus();
+            if (timer) clearTimeout(timer);
+            input.value = '';
+            perform();
+            input.focus();
         });
         document.addEventListener('keydown', function (event) {
             var tag = (event.target && event.target.tagName) || '';
             if (event.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
-                event.preventDefault(); input.focus();
+                event.preventDefault();
+                input.focus();
             }
             if (event.key === 'Escape' && document.activeElement === input) {
-                input.value = ''; perform();
+                if (timer) clearTimeout(timer);
+                input.value = '';
+                perform();
             }
         });
-        perform();
     }
-
     function setupTooltips() {
         var tooltip = document.querySelector('.custom-tooltip');
         document.querySelectorAll('.tooltip-icon').forEach(function (icon) {

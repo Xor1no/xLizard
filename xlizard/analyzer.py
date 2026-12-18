@@ -408,7 +408,35 @@ def _body_after_trailing(tokens: list[Token], forward: dict[int, int],
             return None
         if value == ":":
             return _ctor_body(tokens, forward, j, limit)
-        return None
+        return _kr_body(tokens, forward, j, limit)
+    return None
+
+
+def _kr_body(tokens: list[Token], forward: dict[int, int],
+             start: int, limit: int) -> int | None:
+    """K&R definition: declarations after the identifier list, then a body."""
+    j = start
+    saw_declaration = False
+    while j < limit:
+        value = tokens[j].value
+        if value == "{":
+            return j if saw_declaration else None
+        if value == ";":
+            saw_declaration = True
+            j += 1
+            continue
+        if tokens[j].kind == "directive":
+            j += 1
+            continue
+        if value in ("}", "=", ")"):
+            return None
+        if value in ("(", "["):
+            close = forward.get(j)
+            if close is None or close >= limit:
+                return None
+            j = close + 1
+            continue
+        j += 1
     return None
 
 
@@ -519,6 +547,16 @@ class _StructureScanner:
                 boundary = i
                 continue
             if value == ";":
+                if self.tokens[boundary].kind != "directive":
+                    parsed = _try_function(self.tokens, self.forward, boundary, end)
+                    if parsed is not None:
+                        parsed.name = prefix + parsed.name if prefix and not parsed.name.startswith(prefix) else parsed.name
+                        parsed.long_name = parsed.long_name.replace(
+                            parsed.long_name.split("(", 1)[0], parsed.name, 1)
+                        self.spans.append(parsed)
+                        i = parsed.end_index + 1
+                        boundary = i
+                        continue
                 i += 1
                 boundary = i
                 continue

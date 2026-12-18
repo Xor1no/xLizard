@@ -72,7 +72,7 @@ class HtmlSecurityTests(unittest.TestCase):
         self.assertNotIn("script-src 'unsafe-inline'", csp)
         nonce = re.search(r"script-src 'nonce-([^']+)'", csp).group(1)
         scripts = parse_document(self.html).scripts
-        self.assertGreaterEqual(len(scripts), 3)
+        self.assertEqual(len(scripts), 2)
         self.assertTrue(all(attrs.get("nonce") == nonce for attrs, _ in scripts))
         self.assertIn(nonce, self.html)
         self.assertEqual(len(nonce), 24)
@@ -132,7 +132,7 @@ class HtmlContentTests(unittest.TestCase):
             'id="dashboardTab"', 'id="filesTab"', 'id="advancedTab"',
             'id="complexityChart"', 'id="metricsChart"', 'id="commentsChart"',
             'id="depthPointersChart"', 'id="compositionChart"', 'id="searchInput"',
-            'id="themeToggle"', 'id="scrollToTop"', 'class DuckGame',
+            'id="themeToggle"', 'id="scrollToTop"',
             "Top Complex Functions", "Directory Metrics", "Least Commented Files",
             "Most Commented Files", "src/demo.cpp", "lib/simple.c",
             "demo::f", "simple", "data-search=", "data-tooltip=",
@@ -144,6 +144,11 @@ class HtmlContentTests(unittest.TestCase):
         self.assertNotIn("{%", self.html)
         self.assertNotIn("jinja", self.html.lower())
         self.assertNotIn("@@" + "TITLE" + "@@", self.html)
+
+    def test_game_is_not_embedded(self):
+        self.assertNotIn("DuckGame", self.html)
+        self.assertNotIn("duckGame", self.html)
+        self.assertNotIn("duckGameContainer", self.html)
 
     def test_dashboard_data_uses_given_thresholds_and_accurate_counts(self):
         data = build_dashboard_data(self.files, self.thresholds,

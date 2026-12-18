@@ -873,3 +873,26 @@ button.file-header {
 .glass-footer a {
     color: inherit;
 }
+
+.search-mark {
+    background: #ffd166;
+    color: #1a1a2a;
+    border-radius: 3px;
+    padding: 0 2px;
+    font-weight: 700;
+}
+tr.search-hit > td {
+    background: rgba(255, 209, 102, 0.16) !important;
+    box-shadow: inset 3px 0 0 #ffd166;
+}
+tr.search-hit .function-name {
+    color: #ffd166;
+}
+tr.search-dim {
+    opacity: 0.32;
+}
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+}
