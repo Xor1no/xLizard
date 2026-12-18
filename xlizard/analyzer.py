@@ -830,7 +830,7 @@ def _has_top_level_delimiter(tokens: list[Token], start: int, end: int,
 
 
 def _declarator_initializer_follows(tokens: list[Token], index: int) -> bool:
-    """After a declarator operator: is the declared name followed by '=', ':', '{' or '('?"""
+    """After a declarator operator: is the name followed by an initializer '=' or range-for ':'?"""
     j, n = index + 1, len(tokens)
     if j >= n:
         return False
@@ -863,7 +863,9 @@ def _declarator_initializer_follows(tokens: list[Token], index: int) -> bool:
                     j += 1
                     break
             j += 1
-    return j < n and tokens[j].value in ("=", "{", "(", ":")
+    # Do not treat '(' or '{' as an initializer here: in ``Foo && bar(1)`` the
+    # parenthesis is a call in the right operand, not a direct-initialized declarator.
+    return j < n and tokens[j].value in ("=", ":")
 
 
 def _expression_before(tokens: list[Token], index: int, known: set[str],

@@ -269,6 +269,17 @@ class QARegressionTests(unittest.TestCase):
         compile_ok(self, GCC, "c", "c17", source)
         self.assertEqual(analyze_source(source, "callback.c", language="c").pointer_operations, 2)
 
+    def test_n1b_logical_and_with_function_call_rhs_stays_expression(self):
+        source = (
+            "int Foo = 1;\n"
+            "int bar(int);\n"
+            "int f() { if (Foo && bar(1)) return 1; return 0; }\n"
+        )
+        compile_ok(self, GPP, "c++", "c++20", source)
+        result = analyze_source(source, "call_rhs.cpp")
+        self.assertEqual([(f.name, f.ccn) for f in result.functions], [("f", 3)])
+        self.assertEqual(result.logical_operators, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
