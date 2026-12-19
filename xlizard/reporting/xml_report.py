@@ -30,6 +30,7 @@ def render_xml(files: list[FileInfo], generated: str | None = None) -> str:
     summary.set("files", str(len(files)))
     summary.set("functions", str(sum(len(f.functions) for f in files)))
     summary.set("active_functions", str(sum(f.active_function_count for f in files)))
+    summary.set("diagnostics", str(sum(len(f.diagnostics) for f in files)))
     files_element = ET.SubElement(root, "files")
     for info in files:
         file_element = ET.SubElement(files_element, "file", {
@@ -57,6 +58,9 @@ def render_xml(files: list[FileInfo], generated: str | None = None) -> str:
         _add(file_element, "function_count", info.function_count)
         _add(file_element, "active_function_count", info.active_function_count)
         _add(file_element, "disabled_function_count", info.disabled_function_count)
+        diagnostics_element = ET.SubElement(file_element, "diagnostics")
+        for message in info.diagnostics:
+            _add(diagnostics_element, "diagnostic", message)
         functions_element = ET.SubElement(file_element, "functions")
         for function in info.functions:
             function_element = ET.SubElement(functions_element, "function", {

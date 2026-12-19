@@ -6,7 +6,8 @@
 ## Цель
 
 xLizard — локальный статический анализатор C и C++ без runtime-зависимостей.
-Публичный результат: CLI `xlizard`, библиотечный API и автономный HTML-отчёт.
+Публичный результат: CLI `xlizard`, библиотечный API, автономный HTML-отчёт,
+машинные отчёты (SARIF/XML/CSV/Checkstyle) и baseline для CI/CD.
 
 Главный приоритет: безопасность и достоверность. Лучше честно указать ограничение
 или вернуть ошибку, чем выдать красивое, но неверное число.
@@ -52,16 +53,23 @@ xlizard/
   models.py          FunctionInfo, FileInfo, Violation
   lexer.py           C/C++-лексер: Token, Comment, Directive, LexedSource
   analyzer.py        поиск функций, CCN, NLOC, параметры, вложенность, метрики
+  diagnostics.py     диагностики парсера для CLI/SARIF/Checkstyle
+  baseline.py        baseline JSON и value ratchet
   thresholds.py      значения по умолчанию, проверка порогов, whitelist
   discovery.py       обход путей, расширения C/C++, исключения
   reporting/
     common.py        агрегаты, форматирование, безопасные примитивы
     text.py          таблицы и warning-форматы
     html.py          сборка автономного HTML
+    sarif.py         SARIF 2.1.0 для code scanning
     xml_report.py    машиночитаемый XML
     csv_report.py    CSV через csv.writer
     checkstyle.py    Checkstyle XML только с нарушениями
   assets/            report.css, report.js, report-shell.html
+action.yml           composite GitHub Action
+scripts/             точка входа GitHub Action
+examples/ci/         примеры GitHub Actions, GitLab, Azure, Jenkins
+.pre-commit-hooks.yaml
 tests/               unittest, без внешних библиотек
 ```
 
@@ -138,6 +146,7 @@ py -3 -m xlizard --version
 Нужны Node 22+ и Chrome/Chromium/Edge. Тест проверяет отсутствие JS-ошибок,
 пять графиков, вкладки, темы, ленивые строки, лимит 200, поиск, `<mark>`,
 подсветку/приглушение строк, прокрутку и восстановление раскрытия.
+Отдельный job `action` проверяет локальный composite action и SARIF.
 
 ## Git и релиз
 
@@ -148,7 +157,7 @@ py -3 -m xlizard --version
 * Версия должна совпадать в `pyproject.toml` и `xlizard/__init__.py`.
 * Релизный чек-лист: полный прогон unittest; сборка sdist/wheel; проверка, что
   `Requires-Dist` пуст; установка wheel в чистый каталог; запуск `xlizard --version`,
-  HTML, XML, CSV, Checkstyle на тестовом C и C++ проекте; проверка отсутствия
-  внешних URL в HTML; обновить `CHANGELOG.md`.
-* `main` синхронизирован с релизом 2.1.4 (merge ветки `v2`, тег `v2.1.4`).
+  HTML, XML, CSV, Checkstyle, SARIF, `--strict` и `--write-baseline`/`--baseline`
+  на тестовом C и C++ проекте; проверка отсутствия внешних URL в HTML; обновить `CHANGELOG.md`.
+* `main` синхронизирован с релизом 2.2.0 (merge ветки `v2`, тег `v2.2.0`).
   Не переписывать историю force-push без явной просьбы.

@@ -1,5 +1,26 @@
 # История изменений
 
+## 2.2.0 — 2026-12-19
+
+- добавлен детерминированный SARIF 2.1.0 (`--sarif`, расширения `.sarif` и
+  `.sarif.json`) с правилами `xlizard.<metric>`, уровнями, строками и properties;
+- диагностики парсера теперь всегда выводятся в stderr и попадают в SARIF,
+  Checkstyle XML (severity error) и XML-отчёт; `--strict` завершает работу с
+  кодом 2 при любой диагностике;
+- добавлен baseline/ratchet: `--write-baseline FILE` фиксирует текущие нарушения
+  без построения отчёта, `--baseline FILE` подавляет известные нарушения, но
+  сообщает новые или ухудшившиеся; ключ не зависит от номера строки, значение
+  проверяется по правилу value <= baseline value;
+- добавлен официальный composite GitHub Action (`action.yml`,
+  `scripts/github-action.sh`, запуск из checkout без pip install) с входами paths/format/output/ccn/arguments/
+  length/ignore_warnings/whitelist/baseline/strict/report_title/extra_args/python;
+- добавлены `.pre-commit-hooks.yaml` и примеры для GitHub Actions (SARIF и Code
+  Scanning), GitLab CI, Azure Pipelines и Jenkins (Checkstyle + recordIssues);
+- в собственный CI добавлен job `action`, который запускает локальный action на
+  `examples/demo.cpp` и проверяет полученный SARIF;
+- README дополнен разделом CI/CD: коды возврата, диагностики, SARIF, baseline,
+  GitHub Action, pre-commit и анализ списка изменённых файлов через `-f`.
+
 ## 2.1.4 — 2026-12-18
 
 - вычитана документация: актуализированы название ветки, ограничения эвристик,
