@@ -10,11 +10,14 @@ from datetime import datetime
 
 from . import __version__
 from .api import analyze_paths
+from .baseline import filter_baselined, parse_baseline, render_baseline
+from .diagnostics import collect_diagnostics
 from .discovery import DiscoveryError
 from .reporting.checkstyle import render_checkstyle
 from .reporting.common import atomic_write_text, terminal_safe
 from .reporting.csv_report import render_csv
 from .reporting.html import render_html
+from .reporting.sarif import render_sarif
 from .reporting.text import format_text, format_warnings_clang, format_warnings_msvs
 from .reporting.xml_report import render_xml
 from .thresholds import (
@@ -23,7 +26,7 @@ from .thresholds import (
 )
 
 _OVERRIDE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\d+)$")
-_FORMATS = ("text", "html", "xml", "csv", "checkstyle")
+_FORMATS = ("text", "html", "xml", "csv", "checkstyle", "sarif")
 
 
 def _override(value: str) -> tuple[str, int]:
@@ -76,6 +79,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="allow this many warnings before exit 1; negative never fails (default: 0)")
     parser.add_argument("-W", "--whitelist", metavar="FILE",
                         help="file with FILE:function names (or function names) to ignore")
+    parser.add_argument("--baseline", metavar="FILE",
+                        help="suppress violations recorded in a baseline without worsening")
+    parser.add_argument("--write-baseline", metavar="FILE",
+                        help="write current violations to a baseline and exit 0")
+    parser.add_argument("--strict", action="store_true",
+                        help="exit 2 when the parser reports diagnostics")
     parser.add_argument("--report-title", default="xLizard Code Quality Report",
                         help="title for the HTML report")
 
@@ -84,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     formats.add_argument("-X", "--xml", action="store_true", help="extended XML report")
     formats.add_argument("--csv", action="store_true", help="CSV with one row per function")
     formats.add_argument("--checkstyle", action="store_true", help="Checkstyle XML with violations only")
+    formats.add_argument("--sarif", action="store_true", help="SARIF 2.1.0 for code scanning")
     warnings = parser.add_mutually_exclusive_group()
     warnings.add_argument("-w", "--warnings_only", action="store_true",
                           help="print only warnings in GCC/Clang format")
@@ -101,10 +111,14 @@ def _select_format(args: argparse.Namespace) -> str:
         return "csv"
     if args.checkstyle:
         return "checkstyle"
+    if args.sarif:
+        return "sarif"
     if args.output_file:
         lower = args.output_file.lower()
         if lower.endswith(".checkstyle.xml"):
             return "checkstyle"
+        if lower.endswith(".sarif") or lower.endswith(".sarif.json"):
+            return "sarif"
         if lower.endswith(".html") or lower.endswith(".htm"):
             return "html"
         if lower.endswith(".xml"):
@@ -127,10 +141,15 @@ def _read_path_file(filename: str) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.warnings_only and (args.html or args.xml or args.csv or args.checkstyle):
+    structured = args.html or args.xml or args.csv or args.checkstyle or args.sarif
+    if args.warnings_only and structured:
         parser.error("--warnings_only cannot be combined with a structured report format")
-    if args.warning_msvs and (args.html or args.xml or args.csv or args.checkstyle):
+    if args.warning_msvs and structured:
         parser.error("--warning-msvs cannot be combined with a structured report format")
+    if args.baseline and args.write_baseline:
+        parser.error("--baseline and --write-baseline are mutually exclusive")
+    if args.write_baseline and (structured or args.warnings_only or args.warning_msvs or args.output_file):
+        parser.error("--write-baseline cannot be combined with report output options")
     overrides: dict[str, int] = {}
     for name, value in args.threshold_overrides:
         if name not in THRESHOLD_METRICS:
@@ -171,10 +190,34 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     for warning in run.warnings:
         print(f"xlizard: warning: {terminal_safe(warning)}", file=sys.stderr)
+    diagnostics = collect_diagnostics(run.files)
+    for diagnostic in diagnostics:
+        where = f"{diagnostic.filename}:{diagnostic.line}: " if diagnostic.line else f"{diagnostic.filename}: "
+        print(f"xlizard: diagnostic: {terminal_safe(where + diagnostic.message)}", file=sys.stderr)
     violations = check_thresholds(run.files, thresholds)
     if whitelist_entries:
         violations = filter_whitelisted(violations, whitelist_entries)
     violations = sort_violations(violations, args.sort)
+    suppressed = 0
+    if args.baseline:
+        try:
+            with open(args.baseline, "r", encoding="utf-8-sig") as handle:
+                baseline_entries = parse_baseline(handle.read())
+        except (OSError, UnicodeError, ValueError) as exc:
+            print(f"xlizard: error: cannot read baseline: {terminal_safe(exc)}", file=sys.stderr)
+            return 2
+        violations, suppressed = filter_baselined(violations, baseline_entries)
+        print(f"xlizard: baseline: {suppressed} known warning(s) suppressed, {len(violations)} new",
+              file=sys.stderr)
+    if args.write_baseline:
+        try:
+            atomic_write_text(args.write_baseline, render_baseline(violations))
+        except OSError as exc:
+            print(f"xlizard: error: cannot write baseline: {terminal_safe(exc)}", file=sys.stderr)
+            return 2
+        print(f"xlizard: baseline: saved {len(violations)} warning(s) to {terminal_safe(args.write_baseline)}",
+              file=sys.stderr)
+        return 2 if args.strict and diagnostics else 0
 
     fmt = _select_format(args)
     generated_iso = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -190,7 +233,9 @@ def main(argv: list[str] | None = None) -> int:
     elif fmt == "csv":
         content = render_csv(run.files)
     elif fmt == "checkstyle":
-        content = render_checkstyle(violations)
+        content = render_checkstyle(violations, diagnostics=diagnostics)
+    elif fmt == "sarif":
+        content = render_sarif(run.files, violations, diagnostics=diagnostics)
     else:
         content = format_text(run.files, violations, verbose=args.verbose)
 
@@ -204,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(content)
         if content and not content.endswith("\n"):
             sys.stdout.write("\n")
+    if args.strict and diagnostics:
+        return 2
     if args.ignore_warnings >= 0 and len(violations) > args.ignore_warnings:
         return 1
     return 0

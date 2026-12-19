@@ -1,8 +1,9 @@
-# xLizard 2.1
+# xLizard 2.2
 
 Локальный статический анализатор метрик для C и C++ без runtime-зависимостей.
 Считает сложность, размер и показатели качества, проверяет пороги и строит
-автономный HTML-отчёт, который можно открыть без интернета.
+автономный HTML-отчёт, SARIF для code scanning и baseline для поэтапного внедрения
+контроля качества в CI.
 
 Ветка 2.x — полная переработка ядра. Старые регулярные «метрики SourceMonitor»,
 Jinja2-шаблон, Chart.js с CDN, Google Fonts и динамическая загрузка расширений
@@ -37,10 +38,11 @@ xlizard --html -o report.html .
 # Можно передавать как каталоги, так и отдельные файлы
 xlizard --html -o report.html src include util.c
 
-# XML, CSV и Checkstyle для CI
+# XML, CSV, Checkstyle и SARIF для CI
 xlizard --xml -o report.xml .
 xlizard --csv -o report.csv .
 xlizard --checkstyle -o report.checkstyle.xml .
+xlizard --sarif -o report.sarif .
 
 # Свои пороги
 xlizard -C 15 -a 4 -L 80 -T nloc=60 -T pointer_operations=50 .
@@ -53,14 +55,133 @@ xlizard -w .
 xlizard --warning-msvs .
 ```
 
-Формат вывода определяется флагом `--html/--xml/--csv/--checkstyle` либо
-расширением `-o` (`.html`, `.xml`, `.csv`, `.checkstyle.xml`). Без `-o`
+Формат вывода определяется флагом `--html/--xml/--csv/--checkstyle/--sarif` либо
+расширением `-o` (`.html`, `.xml`, `.csv`, `.checkstyle.xml`, `.sarif`, `.sarif.json`). Без `-o`
 результат пишется в stdout. Файл создаётся атомарно; при ошибке записи
 временный файл удаляется.
 
 Коды возврата: `0` — успех; `1` — число нарушений порогов больше
 `-i/--ignore_warnings`; `2` — ошибка аргументов, пути или ввода-вывода.
 Отрицательное `-i` отключает ненулевой код из-за предупреждений.
+
+## CI/CD
+
+### Коды возврата и диагностики парсера
+
+По умолчанию нарушения порогов завершают процесс с кодом `1`; `-i N` разрешает
+N предупреждений, отрицательное значение отключает падение из-за них.
+Диагностики парсера (незакрытая строка, комментарий или скобка, неожиданный
+символ) всегда печатаются в stderr:
+
+```text
+xlizard: diagnostic: src/broken.c:1: unbalanced '{' near line 1
+```
+
+Они также попадают в SARIF (`xlizard.parser_diagnostic`, уровень `error`),
+Checkstyle (`severity="error"`) и XML (`diagnostics/diagnostic`). Флаг `--strict`
+делает любую диагностику фатальной для пайплайна: итоговый код возврата `2`.
+Флаг действует и при `--write-baseline`. В обычном режиме диагностика не меняет
+код возврата, но её нельзя потерять: stderr и машинные отчёты содержат её всегда.
+
+### SARIF 2.1.0
+
+```bash
+xlizard --sarif -o xlizard.sarif -C 15 -a 4 src include
+```
+
+SARIF содержит драйвер `xLizard` с версией, правила `xlizard.<metric>` с описанием
+и порогом по умолчанию, результаты с `level`, `ruleId`, файлом, строкой и
+свойствами `metric/value/threshold/scope`. Пути к файлам внутри текущего рабочего
+каталога записываются относительными с `/`. Формат не содержит временных меток и
+детерминирован. Для GitHub Code Scanning загрузите файл через
+`github/codeql-action/upload-sarif`; пример — в
+[examples/ci/github-actions.yml](examples/ci/github-actions.yml).
+
+### Baseline / ratchet для legacy-проектов
+
+```bash
+# Один раз зафиксировать текущий долг (отчёт не строится, код возврата 0)
+xlizard --write-baseline .xlizard-baseline.json -C 15 -a 4 src
+
+# В CI: падать только на новых или ухудшившихся нарушениях
+xlizard --baseline .xlizard-baseline.json --sarif -o xlizard.sarif -C 15 -a 4 src
+```
+
+Baseline — детерминированный JSON со схемой `xlizard-baseline/1`. Ключ нарушения:
+`file + scope + name + metric`; номер строки не входит в ключ, поэтому сдвиг кода
+не создаёт ложных «новых» нарушений. Дополнительно хранится `value`: известным
+считается нарушение, текущее значение которого не больше зафиксированного.
+Ухудшение значения или появление дополнительного нарушения с тем же ключом
+(например, перегрузки) считается новым. Whitelist применяется до baseline.
+В stderr выводится `N known warning(s) suppressed, M new warning(s)`; HTML,
+SARIF, Checkstyle и код возврата используют только оставшиеся новые нарушения.
+Файл baseline следует коммитить в репозиторий. `--baseline` и `--write-baseline`
+взаимоисключающие; `--write-baseline` нельзя сочетать с `-o` или флагами отчёта.
+
+### GitHub Action
+
+В корне репозитория есть composite action [action.yml](action.yml). Пример
+использования:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: Xor1no/xLizard@v2.2.0
+  with:
+    paths: src include
+    format: sarif
+    output: xlizard.sarif
+    ccn: 15
+    arguments: 4
+    baseline: .xlizard-baseline.json
+    strict: true
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: xlizard-sarif
+    path: xlizard.sarif
+```
+
+Action запускает xLizard из собственного checkout по закреплённому тегу — без
+`pip install` и сетевых запросов.
+Основные входы: `paths` (через пробел), `format` (`sarif`, `checkstyle`, `html`,
+`xml`, `csv`, `text`), `output`, `ccn`, `arguments`, `length`,
+`ignore_warnings`, `whitelist`, `baseline`, `strict`, `report_title`,
+`extra_args`, `python`. Если `output` пуст, имя отчёта выбирается по формату
+(`xlizard.sarif`, `xlizard-checkstyle.xml`, `xlizard-report.html` и т.д.).
+Отчёт создаётся до возврата кода `1`; загружайте его с `if: always()`.
+`continue-on-error: true` позволяет отдельно загрузить SARIF в Code Scanning.
+
+Готовые примеры для других систем:
+
+- [GitLab CI](examples/ci/gitlab-ci.yml) — `python:3.12-slim`, SARIF в artifacts;
+- [Azure Pipelines](examples/ci/azure-pipelines.yml) — UsePythonVersion и artifact;
+- [Jenkinsfile](examples/ci/Jenkinsfile) — Checkstyle XML и `recordIssues`
+  (плагин Warnings NG).
+
+### pre-commit и только изменённые файлы
+
+В репозитории есть [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml). Подключение:
+
+```yaml
+repos:
+  - repo: https://github.com/Xor1no/xLizard
+    rev: v2.2.0
+    hooks:
+      - id: xlizard
+        args: [-C, "15", -a, "4", --strict]
+```
+
+Hook запускается для изменённых C/C++ файлов. Для произвольного CI можно
+передать список изменённых путей через готовый файл:
+
+```bash
+# changed.txt: один путь на строку
+xlizard -f changed.txt --baseline .xlizard-baseline.json --sarif -o xlizard.sarif
+```
+
+Пустой `changed.txt` даёт пустой анализ без возврата к анализу текущего каталога.
+В примере GitHub Actions показаны оба режима: quality gate с
+baseline и отдельная загрузка SARIF в Code Scanning.
 
 ## Поддерживаемые файлы
 

@@ -1,0 +1,9 @@
+- id: xlizard
+  name: xLizard C/C++ quality gate
+  description: Check cyclomatic complexity and size thresholds for changed C/C++ files.
+  entry: xlizard
+  language: python
+  files: '\.(c|h|cc|cpp|cxx|c\+\+|hpp|hh|hxx|h\+\+|inl|ipp|tpp)$'
+  types: [text]
+  require_serial: true
+  pass_filenames: true

@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlizard"
-version = "2.1.4"
-description = "Offline static analysis for C and C++: complexity, size and quality metrics"
+version = "2.2.0"
+description = "Offline C/C++ static analysis: complexity, size, quality gates, SARIF and baselines"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Xor1no" }]
-keywords = ["c", "cpp", "static-analysis", "complexity", "metrics", "lizard"]
+keywords = ["c", "cpp", "static-analysis", "complexity", "metrics", "sarif", "ci", "quality-gate"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
