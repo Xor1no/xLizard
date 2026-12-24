@@ -1,0 +1,19 @@
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.12"
+  - script: python -m pip install --disable-pip-version-check "xlizard==2.2.0"
+    displayName: Install xLizard
+  - script: python -m xlizard --sarif -o $(Build.ArtifactStagingDirectory)/xlizard.sarif -C 15 -a 4 src include
+    displayName: xLizard quality gate
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    inputs:
+      PathtoPublish: $(Build.ArtifactStagingDirectory)
+      ArtifactName: xlizard

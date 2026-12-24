@@ -1,0 +1,11 @@
+xlizard:
+  image: python:3.12-slim
+  stage: test
+  script:
+    - python -m pip install --disable-pip-version-check "xlizard==2.2.0"
+    - xlizard --sarif -o xlizard.sarif -C 15 -a 4 src include
+  artifacts:
+    when: always
+    paths:
+      - xlizard.sarif
+    expire_in: 1 week

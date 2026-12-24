@@ -1,0 +1,78 @@
+name: xLizard C/C++ quality gate
+description: Analyze C and C++ complexity with xLizard and fail the job when thresholds are exceeded.
+inputs:
+  paths:
+    description: Space-separated files or directories to analyze.
+    required: false
+    default: "."
+  format:
+    description: "Report format: sarif, checkstyle, html, xml, csv or text."
+    required: false
+    default: "sarif"
+  output:
+    description: Report path. Defaults to xlizard.sarif or the matching extension for the chosen format.
+    required: false
+    default: ""
+  ccn:
+    description: Cyclomatic complexity threshold.
+    required: false
+    default: "20"
+  arguments:
+    description: Parameter count threshold.
+    required: false
+    default: "3"
+  length:
+    description: Function length threshold in lines.
+    required: false
+    default: "1000"
+  ignore_warnings:
+    description: Number of warnings allowed before failing; negative never fails.
+    required: false
+    default: "0"
+  whitelist:
+    description: Path to an xLizard whitelist file.
+    required: false
+    default: ""
+  baseline:
+    description: Path to an xLizard baseline JSON file.
+    required: false
+    default: ""
+  strict:
+    description: Fail with exit code 2 when parser diagnostics are present.
+    required: false
+    default: "false"
+  report_title:
+    description: Title for an HTML report.
+    required: false
+    default: "xLizard Code Quality Report"
+  extra_args:
+    description: Additional CLI arguments, for example -T nloc=80 -x "*/tests/*".
+    required: false
+    default: ""
+  python:
+    description: Python executable available on the runner.
+    required: false
+    default: "python"
+runs:
+  using: composite
+  steps:
+    - name: Install and run xLizard
+      shell: bash
+      env:
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_CCN: ${{ inputs.ccn }}
+        INPUT_ARGUMENTS: ${{ inputs.arguments }}
+        INPUT_LENGTH: ${{ inputs.length }}
+        INPUT_IGNORE_WARNINGS: ${{ inputs.ignore_warnings }}
+        INPUT_WHITELIST: ${{ inputs.whitelist }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_REPORT_TITLE: ${{ inputs.report_title }}
+        INPUT_EXTRA_ARGS: ${{ inputs.extra_args }}
+        INPUT_PYTHON: ${{ inputs.python }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/github-action.sh"
+branding:
+  icon: shield
+  color: blue

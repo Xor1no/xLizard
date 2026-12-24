@@ -1,0 +1,27 @@
+pipeline {
+    agent any
+    options {
+        skipDefaultCheckout()
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+        stage('xLizard C/C++ metrics') {
+            steps {
+                sh 'python3 -m pip install --disable-pip-version-check --user xlizard==2.2.0'
+                sh 'python3 -m xlizard --checkstyle -o xlizard-checkstyle.xml -C 15 -a 4 src include'
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: 'xlizard-checkstyle.xml', allowEmptyArchive: true
+        }
+        unsuccessful {
+            recordIssues tools: [checkStyle(pattern: 'xlizard-checkstyle.xml')], failedTotalAll: 0
+        }
+    }
+}

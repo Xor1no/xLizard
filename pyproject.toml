@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xlizard"
+version = "2.3.0"
+description = "Offline C/C++ static analysis: complexity, size, quality gates, SARIF and baselines"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Xor1no" }]
+keywords = ["c", "cpp", "static-analysis", "complexity", "metrics", "sarif", "ci", "quality-gate"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: C",
+    "Programming Language :: C++",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Xor1no/xLizard"
+Source = "https://github.com/Xor1no/xLizard"
+
+[project.scripts]
+xlizard = "xlizard.cli:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["xlizard", "xlizard.*"]
+
+[tool.setuptools.package-data]
+xlizard = ["assets/*", "py.typed"]

@@ -1,0 +1,47 @@
+name: xLizard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Xor1no/xLizard@v2.2.0
+        with:
+          paths: src include
+          format: sarif
+          output: xlizard.sarif
+          ccn: 15
+          arguments: 4
+          baseline: .xlizard-baseline.json
+          strict: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xlizard-sarif
+          path: xlizard.sarif
+          if-no-files-found: ignore
+
+  code-scanning:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Xor1no/xLizard@v2.2.0
+        continue-on-error: true
+        with:
+          paths: src
+          format: sarif
+          output: xlizard.sarif
+          ccn: 15
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: xlizard.sarif
+          category: xlizard

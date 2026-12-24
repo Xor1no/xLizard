@@ -1,0 +1,23 @@
+{
+  "cpp20_features.cpp": {
+    "language": "cpp",
+    "functions": {
+      "trailing_requires": {"ccn": 2, "cognitive": 1, "params": 1, "start_line": 1, "end_line": 7},
+      "explicit_lambda": {"ccn": 1, "cognitive": 0, "params": 0, "start_line": 9, "end_line": 12},
+      "friendly": {"ccn": 2, "cognitive": 1, "params": 1, "start_line": 15, "end_line": 15},
+      "S::member": {"ccn": 1, "cognitive": 0, "params": 0, "start_line": 16, "end_line": 16}
+    }
+  },
+  "atomic.c": {
+    "language": "c",
+    "functions": {
+      "atomic_value": {"ccn": 1, "cognitive": 0, "params": 0}
+    }
+  },
+  "bitint.c": {
+    "language": "c",
+    "functions": {
+      "bitint_value": {"ccn": 1, "cognitive": 0, "params": 0}
+    }
+  }
+}

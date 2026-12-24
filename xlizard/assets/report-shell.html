@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="@@CSP@@">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>@@TITLE@@</title>
+    <style>@@REPORT_CSS@@</style>
+</head>
+<body data-theme="dark">
+    <button class="scroll-to-top" id="scrollToTop" type="button" aria-label="Scroll to top">↑</button>
+    <div class="container">
+        <header class="glass-header">
+            <div class="header-content">
+                <div class="header-text">
+                    <div class="logo-container">
+                        <div class="logo" aria-hidden="true">🦎</div>
+                        <h1 class="report-title">@@TITLE@@</h1>
+                    </div>
+                    <p class="report-subtitle">C and C++ code quality report</p>
+                    <div class="header-meta">
+                        <span class="meta-item">@@TOTAL_FILES@@ files</span>
+                        <span class="meta-item">@@TOTAL_LOC@@ lines of code</span>
+                        <span class="meta-item">@@GENERATED@@</span>
+                        <span class="meta-item">analysis @@DURATION@@</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="glass-button" id="themeToggle" type="button" aria-label="Switch color theme">Theme</button>
+                </div>
+            </div>
+        </header>
+
+        <nav class="glass-nav" aria-label="Report sections" role="tablist">
+            <button class="nav-item active" data-tab="dashboardTab" type="button" role="tab" aria-selected="true">Dashboard</button>
+            <button class="nav-item" data-tab="filesTab" type="button" role="tab" aria-selected="false">Files</button>
+            <button class="nav-item" data-tab="advancedTab" type="button" role="tab" aria-selected="false">Advanced</button>
+        </nav>
+
+        <div class="glass-search" id="reportSearch" style="display:none">
+            <div class="search-container">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input type="text" id="searchInput" class="search-input" placeholder="Search files and functions..." autocomplete="off" aria-label="Search files and functions">
+                <button id="clearSearch" class="clear-search" type="button" aria-label="Clear search" style="display:none">×</button>
+                <span class="search-status" id="searchStatus" aria-live="polite"></span>
+            </div>
+        </div>
+
+        <main>
+            <section class="tab-content active" id="dashboardTab" role="tabpanel">
+                <div class="glass-card">
+                    <div class="card-header"><h2 class="card-title">Project Overview</h2></div>
+                    <div class="metrics-grid">
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">CCN</div><div class="metric-value">@@AVG_COMPLEXITY@@</div><div class="metric-label">Average Complexity</div></div>
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">%</div><div class="metric-value">@@AVG_COMMENTS@@%</div><div class="metric-label">Average Comment %</div></div>
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">{}</div><div class="metric-value">@@AVG_DEPTH@@</div><div class="metric-label">Average Max Depth</div></div>
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">ƒ</div><div class="metric-value">@@TOTAL_FUNCTIONS@@</div><div class="metric-label">Active Functions</div></div>
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">DSB</div><div class="metric-value">@@TOTAL_DISABLED@@</div><div class="metric-label">Disabled Functions</div></div>
+                        <div class="metric-card"><div class="metric-icon" aria-hidden="true">!</div><div class="metric-value">@@PROBLEM_FILES@@</div><div class="metric-label">Files With Violations</div></div>
+                    </div>
+                </div>
+                <div class="charts-grid">
+                    <div class="chart-container"><div class="chart-title">Complexity Distribution</div><div class="chart-wrapper"><canvas id="complexityChart" aria-label="Cyclomatic complexity distribution" role="img"></canvas></div></div>
+                    <div class="chart-container"><div class="chart-title">Metrics Overview</div><div class="chart-wrapper"><canvas id="metricsChart" aria-label="Average metrics" role="img"></canvas></div></div>
+                    <div class="chart-container"><div class="chart-title">Comments Distribution</div><div class="chart-wrapper"><canvas id="commentsChart" aria-label="Comment percentage distribution" role="img"></canvas></div></div>
+                    <div class="chart-container"><div class="chart-title">Depth vs Pointers</div><div class="chart-wrapper"><canvas id="depthPointersChart" aria-label="Block depth versus pointer operations" role="img"></canvas></div></div>
+                    <div class="chart-container"><div class="chart-title">Code Composition</div><div class="chart-wrapper"><canvas id="compositionChart" aria-label="Code, comment-only and blank line composition" role="img"></canvas></div></div>
+                </div>
+                <p class="heuristic-note">* Pointer operations, logical operators and cognitive complexity are context-based estimates. Ambiguous typedefs, rvalue-reference forms and nesting may be approximated. Other metrics follow the definitions in README.</p>
+                <p class="report-settings">@@REPORT_SETTINGS@@</p>
+                <p class="report-settings">@@REPORT_NOTES@@</p>
+            </section>
+
+            <section class="tab-content" id="filesTab" role="tabpanel">
+                @@FILES_HTML@@
+            </section>
+
+            <section class="tab-content" id="advancedTab" role="tabpanel">
+                @@ADVANCED_HTML@@
+            </section>
+        </main>
+
+        <footer class="glass-footer">
+            Generated locally by xLizard @@VERSION@@ · no network resources
+        </footer>
+    </div>
+    <script nonce="@@NONCE@@">@@DATA_JS@@</script>
+    <script nonce="@@NONCE@@">@@REPORT_JS@@</script>
+</body>
+</html>

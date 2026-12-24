@@ -1,0 +1,3 @@
+include action.yml .pre-commit-hooks.yaml CHANGELOG.md
+recursive-include examples *.cpp *.yml *.yaml *.c *.cpp Jenkinsfile
+recursive-include scripts *.sh
