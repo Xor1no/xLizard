@@ -19,5 +19,12 @@
     "functions": {
       "bitint_value": {"ccn": 1, "cognitive": 0, "params": 0}
     }
+  },
+  "function_pointer.c": {
+    "language": "c",
+    "functions": {
+      "factory": {"ccn": 1, "cognitive": 0, "params": 1, "start_line": 1, "end_line": 3},
+      "make_factory": {"ccn": 2, "cognitive": 1, "params": 1, "start_line": 5, "end_line": 8}
+    }
   }
 }

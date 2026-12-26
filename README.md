@@ -1,4 +1,4 @@
-# xLizard 2.3
+# xLizard 2.4
 
 Локальный статический анализатор метрик для C и C++ без runtime-зависимостей.
 Считает сложность, размер и показатели качества, проверяет пороги и строит
@@ -8,6 +8,26 @@
 Ветка 2.x — полная переработка ядра. Старые регулярные «метрики SourceMonitor»,
 Jinja2-шаблон, Chart.js с CDN, Google Fonts и динамическая загрузка расширений
 удалены. Пакет использует только стандартную библиотеку Python 3.10+.
+
+## Quick start for GitHub Actions
+
+```yaml
+- uses: actions/checkout@v4
+- uses: Xor1no/xLizard@v2.4.0
+  with:
+    paths: src include
+    ccn: 15
+    arguments: 4
+    format: sarif
+    output: xlizard.sarif
+```
+
+Upload `xlizard.sarif` with `github/codeql-action/upload-sarif` to show findings
+in a pull request. Add `baseline: .xlizard-baseline.json` only after creating that
+file with `xlizard --write-baseline`. The action runs directly from its checkout;
+no `pip install` is needed.
+
+![xLizard HTML report preview](https://raw.githubusercontent.com/Xor1no/xLizard/main/docs/report-preview.png)
 
 ## Установка
 
@@ -95,7 +115,7 @@ SARIF содержит драйвер `xLizard` с версией, правил�
 каталога записываются относительными с `/`. Формат не содержит временных меток и
 детерминирован. Для GitHub Code Scanning загрузите файл через
 `github/codeql-action/upload-sarif`; пример — в
-[examples/ci/github-actions.yml](examples/ci/github-actions.yml).
+[examples/ci/github-actions.yml](https://github.com/Xor1no/xLizard/blob/main/examples/ci/github-actions.yml).
 
 ### Baseline / ratchet для legacy-проектов
 
@@ -120,7 +140,7 @@ SARIF, Checkstyle и код возврата используют только �
 
 ### GitHub Action
 
-В корне репозитория есть composite action [action.yml](action.yml). Пример
+В корне репозитория есть composite action [action.yml](https://github.com/Xor1no/xLizard/blob/main/action.yml). Пример
 использования:
 
 ```yaml
@@ -132,7 +152,6 @@ SARIF, Checkstyle и код возврата используют только �
     output: xlizard.sarif
     ccn: 15
     arguments: 4
-    baseline: .xlizard-baseline.json
     strict: true
 - uses: actions/upload-artifact@v4
   if: always()
@@ -153,14 +172,14 @@ Action запускает xLizard из собственного checkout по з
 
 Готовые примеры для других систем:
 
-- [GitLab CI](examples/ci/gitlab-ci.yml) — `python:3.12-slim`, SARIF в artifacts;
-- [Azure Pipelines](examples/ci/azure-pipelines.yml) — UsePythonVersion и artifact;
-- [Jenkinsfile](examples/ci/Jenkinsfile) — Checkstyle XML и `recordIssues`
+- [GitLab CI](https://github.com/Xor1no/xLizard/blob/main/examples/ci/gitlab-ci.yml) — `python:3.12-slim`, SARIF в artifacts;
+- [Azure Pipelines](https://github.com/Xor1no/xLizard/blob/main/examples/ci/azure-pipelines.yml) — UsePythonVersion и artifact;
+- [Jenkinsfile](https://github.com/Xor1no/xLizard/blob/main/examples/ci/Jenkinsfile) — Checkstyle XML и `recordIssues`
   (плагин Warnings NG).
 
 ### pre-commit и только изменённые файлы
 
-В репозитории есть [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml). Подключение:
+В репозитории есть [.pre-commit-hooks.yaml](https://github.com/Xor1no/xLizard/blob/main/.pre-commit-hooks.yaml). Подключение:
 
 ```yaml
 repos:
@@ -333,7 +352,8 @@ Whitelist (`-W FILE`): строки `путь/к/файлу.c:func1,func2` ил�
 неоднозначных пользовательских typedef без объявления в файле возможна
 эвристическая оценка. Неподдерживаемые краевые случаи должны оформляться
 тестом и исправляться, а не маскироваться. Определения функций, возвращающих
-указатель на функцию (`int (*factory(int))(int)`), пока не распознаются.
+указатель на функцию (`int (*factory(int))(int)`), распознаются как обычные
+функции: параметры берутся из их списка аргументов, тело учитывается в метриках.
 Эвристики `pointer_operations` и `logical_operators` помечены звёздочкой в HTML.
 `cognitive_complexity` тоже эвристика: она учитывает вложенность блоков и серии
 логических операторов, но не строит управляющий граф программы.
@@ -398,5 +418,5 @@ XLIZARD_BROWSER_TESTS=1 python -m unittest tests.test_browser_e2e -v
 
 ## Лицензия
 
-MIT. См. [LICENSE](LICENSE). Прежние версии развивались как расширение идей
+MIT. См. [LICENSE](https://github.com/Xor1no/xLizard/blob/main/LICENSE). Прежние версии развивались как расширение идей
 проекта Lizard; код ветки 2.x написан заново.

@@ -28,6 +28,7 @@ class GoldenCorpusTests(unittest.TestCase):
         self._compile(GPP, "c++20", ROOT / "cpp20_features.cpp")
         self._compile(GCC, "c11", ROOT / "atomic.c")
         self._compile(GCC, "c2x", ROOT / "bitint.c")
+        self._compile(GCC, "c17", ROOT / "function_pointer.c")
 
     def test_metrics_match_golden_values(self):
         expected = json.loads((ROOT / "expected.json").read_text(encoding="utf-8"))

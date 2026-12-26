@@ -538,23 +538,78 @@ def _kr_body(tokens: list[Token], forward: dict[int, int],
     return None
 
 
-def _try_function(tokens: list[Token], forward: dict[int, int],
-                  boundary: int, limit: int) -> _FunctionSpan | None:
-    param_open = _find_param_open(tokens, forward, boundary, limit)
+def _function_pointer_signature(tokens: list[Token], forward: dict[int, int],
+                                 boundary: int, limit: int) -> tuple[str, int, int, int] | None:
+    """Recognize ``return_type (*name(params))(returned_params)``."""
+    first_open = None
+    i = boundary
+    while i < limit:
+        value = tokens[i].value
+        if value in (";", "{", "}", "="):
+            return None
+        if value == "(":
+            if i > boundary and tokens[i - 1].kind == "ident" and tokens[i - 1].value in _SKIP_PREFIX_CALLS:
+                close = forward.get(i)
+                if close is None or close >= limit:
+                    return None
+                i = close + 1
+                continue
+            first_open = i
+            break
+        i += 1
+    if first_open is None or not any(t.kind == "ident" for t in tokens[boundary:first_open]):
+        return None
+    outer_close = forward.get(first_open)
+    if outer_close is None or outer_close >= limit or outer_close + 1 >= limit:
+        return None
+    saw_pointer = False
+    param_open = None
+    for k in range(first_open + 1, outer_close):
+        value = tokens[k].value
+        if value in ("*", "^"):
+            saw_pointer = True
+        elif value == "(" and saw_pointer and k > first_open + 1 and tokens[k - 1].kind == "ident":
+            param_open = k
+            break
     if param_open is None:
         return None
     param_close = forward.get(param_open)
-    if param_close is None or param_close >= limit:
+    if param_close is None or param_close != outer_close - 1:
         return None
-    extracted = _extract_name(tokens, boundary, param_open)
-    if extracted is None:
-        return None
-    name, name_start = extracted
+    name = tokens[param_open - 1].value
     if name in _NOT_NAME_KEYWORDS or not name:
         return None
-    if not _prefix_is_declaration(tokens, boundary, name_start):
+    returned_open = outer_close + 1
+    if tokens[returned_open].value != "(":
         return None
-    body_result = _body_after_trailing(tokens, forward, param_close, limit)
+    returned_close = forward.get(returned_open)
+    if returned_close is None or returned_close >= limit:
+        return None
+    return name, param_open, param_close, returned_close
+
+
+def _try_function(tokens: list[Token], forward: dict[int, int],
+                  boundary: int, limit: int) -> _FunctionSpan | None:
+    pointer_signature = _function_pointer_signature(tokens, forward, boundary, limit)
+    if pointer_signature is not None:
+        name, param_open, param_close, trailing_close = pointer_signature
+    else:
+        param_open = _find_param_open(tokens, forward, boundary, limit)
+        if param_open is None:
+            return None
+        param_close = forward.get(param_open)
+        if param_close is None or param_close >= limit:
+            return None
+        extracted = _extract_name(tokens, boundary, param_open)
+        if extracted is None:
+            return None
+        name, name_start = extracted
+        if name in _NOT_NAME_KEYWORDS or not name:
+            return None
+        if not _prefix_is_declaration(tokens, boundary, name_start):
+            return None
+        trailing_close = param_close
+    body_result = _body_after_trailing(tokens, forward, trailing_close, limit)
     if body_result is None:
         return None
     body_open, is_try = body_result
