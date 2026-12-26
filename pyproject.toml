@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlizard"
-version = "2.3.0"
+version = "2.4.0"
 description = "Offline C/C++ static analysis: complexity, size, quality gates, SARIF and baselines"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,6 +31,9 @@ dependencies = []
 [project.urls]
 Homepage = "https://github.com/Xor1no/xLizard"
 Source = "https://github.com/Xor1no/xLizard"
+Issues = "https://github.com/Xor1no/xLizard/issues"
+Changelog = "https://github.com/Xor1no/xLizard/blob/main/CHANGELOG.md"
+"GitHub Marketplace" = "https://github.com/marketplace/actions/xlizard-c-c-quality-gate"
 
 [project.scripts]
 xlizard = "xlizard.cli:main"
